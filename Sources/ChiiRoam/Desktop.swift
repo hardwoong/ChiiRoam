@@ -3,8 +3,13 @@ import AppKit
 final class Desktop: NSView {
     var count = 1
     var cottage = false
-    var tick = 0
+    var tick = 0 {
+        didSet { if tick >= mealUntil { walkTick += 1 } }
+    }
+    private var walkTick = 0
     var cheer = 0
+    var mealUntil = 0
+    var hungry = false
     var frames = (0..<3).map { id in (0..<4).map { Art.frame(id, $0) } }
     lazy var panel = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
 
@@ -44,10 +49,11 @@ final class Desktop: NSView {
         }
         for i in 0..<count {
             let period = [43.0, 53.0, 35.0][i]
-            let cycle = (t / period + Double(i)*0.36).truncatingRemainder(dividingBy: 1)
+            let cycle = (Double(walkTick)/10 / period + Double(i)*0.36).truncatingRemainder(dividingBy: 1)
             let angle = min(1, cycle/0.75) * 2 * Double.pi
-            let sleeping = cycle > 0.82 && tick >= cheer
-            let walking = cycle < 0.75 && tick >= cheer
+            let eating = tick < mealUntil
+            let sleeping = cycle > 0.82 && tick >= cheer && !eating
+            let walking = cycle < 0.75 && tick >= cheer && !eating
             let left = cottage ? 102.0 : 12.0
             let x = left + max(0, bounds.width-left-85) * (0.5-0.48*cos(angle))
             let bob = tick < cheer ? abs(sin(t*8))*18 : walking ? abs(sin(t*7))*4 : 0
@@ -60,7 +66,16 @@ final class Desktop: NSView {
             tr.concat()
             frames[i][pose].draw(in: NSRect(x: -36, y: 0, width: 72, height: 72))
             NSGraphicsContext.restoreGraphicsState()
-            if sleeping || (tick < cheer && i == 0) {
+            if eating {
+                let bite = tick % 8 < 4
+                let treat = (mealUntil - tick > 10 ? "🍙" : "♥") as NSString
+                treat.draw(at: NSPoint(x: x + (cycle > 0.375 ? 5 : 42), y: y + (bite ? 18 : 12)),
+                           withAttributes: [.font: NSFont.systemFont(ofSize: bite ? 20 : 16), .foregroundColor: NSColor.systemPink])
+            } else if hungry && i == 0 && !sleeping && tick % 200 < 36 {
+                ("배고파요" as NSString).draw(at: NSPoint(x: x+6, y: y+68),
+                    withAttributes: [.font: NSFont.boldSystemFont(ofSize: 12), .foregroundColor: NSColor.white,
+                                     .backgroundColor: NSColor.black.withAlphaComponent(0.6)])
+            } else if sleeping || (tick < cheer && i == 0) {
                 let label = (sleeping ? " zZ " : " ♪ ") as NSString
                 label.draw(at: NSPoint(x:x+41, y:y+65), withAttributes: [
                     .foregroundColor: NSColor.white, .backgroundColor: NSColor.black.withAlphaComponent(0.54),

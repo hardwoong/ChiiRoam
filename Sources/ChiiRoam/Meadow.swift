@@ -1,6 +1,24 @@
 import Foundation
 
 struct Meadow: Codable {
+    // Optional fields let 0.1 saves load without resetting any progress.
+    var fullness: Double?
+    var riceTokens: Int64?
+    var meals: Int?
+    var belly: Double { fullness ?? 60 }
+    var rice: Int64 { riceTokens ?? 0 }
+    var eaten: Int { meals ?? 0 }
+    var mood: String { belly < 30 ? "배고파요" : belly >= 80 ? "배불러요" : "산책 중" }
+
+    mutating func feed(automatic: Bool = false) {
+        guard belly <= 99, !automatic || (rice >= 1_000_000 && belly <= 80) else { return }
+        let fromRice = rice >= 1_000_000
+        if fromRice { riceTokens = rice - 1_000_000 }
+        fullness = min(100, belly + 20)
+        meals = eaten + 1
+        log(fromRice ? "함께 주먹밥을 나눠 먹었어요." : "손으로 먹여 준 간식을 먹었어요.")
+    }
+
     var coins = 0
     var jobs = 0
     var rank = 0
@@ -20,6 +38,8 @@ struct Meadow: Codable {
 
     mutating func advance(seconds: Double) {
         guard seconds > 0 else { return }
+        fullness = max(0, belly - min(seconds, 3600)/180)
+        if tracking { feed(automatic: true) }
         progress += min(seconds, 3600)
         while progress >= 600 {
             progress -= 600
@@ -40,12 +60,15 @@ struct Meadow: Codable {
             totals = values
             return
         }
-        var delta = 0.0
+        var delta: Int64 = 0
         for i in values.indices where values[i] > totals[i] {
-            delta += Double(values[i]) - Double(totals[i])
+            delta += min(6_000_000, values[i] - totals[i])
             totals[i] = values[i]
         }
-        advance(seconds: delta / 100_000)
+        guard delta > 0 else { return }
+        riceTokens = rice + delta
+        feed(automatic: true)
+        riceTokens = min(5_000_000, rice)
     }
 
     enum Purchase { case invite, exam, cottage }

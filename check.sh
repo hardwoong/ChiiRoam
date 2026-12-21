@@ -4,3 +4,25 @@ cd "$(dirname "$0")"
 mkdir -p .build/local
 swiftc Sources/ChiiRoam/{Meadow,TokenTracker}.swift Tests/ChiiRoamTests/MeadowTests.swift -o .build/local/checks
 .build/local/checks
+swiftc Sources/ChiiRoam/Spirit.swift Tests/ExportFrames.swift -o .build/local/export
+.build/local/export > .build/local/frames.json
+cmp .build/local/frames.json windows/frames.json
+python3 -m unittest discover -s windows
+PYTHONPATH=windows python3 - <<'PY'
+import subprocess, tempfile, json
+from pathlib import Path
+from meadow import Meadow
+with tempfile.TemporaryDirectory() as tmp:
+    path = Path(tmp)/"state.json"
+    Meadow(coins=31).save(path)
+    for old in [False, True]:
+        if old:
+            data = json.loads(path.read_text(encoding="utf8"))
+            for key in ("fullness", "riceTokens", "meals"):
+                data.pop(key, None)
+            path.write_text(json.dumps(data), encoding="utf8")
+        subprocess.run([".build/local/checks", str(path)], check=True)
+        m = Meadow.load(path)
+        assert (m.meals, m.fullness, m.coins) == (1, 80, 31)
+print("Windows -> macOS -> Windows state round trip passed")
+PY

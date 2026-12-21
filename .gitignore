@@ -2,3 +2,8 @@
 *.app/
 .DS_Store
 .swiftpm/
+__pycache__/
+.venv/
+windows/dist/
+windows/build/
+windows/*.spec

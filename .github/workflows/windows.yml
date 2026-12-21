@@ -1,0 +1,32 @@
+name: Windows desktop
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['windows/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and test
+        working-directory: windows
+        shell: cmd
+        run: |
+          python -m venv .venv || exit /b 1
+          call build.bat || exit /b 1
+      - name: Verify packaged desktop app
+        run: |
+          $process = Start-Process -FilePath .\windows\dist\ChiiRoam.exe -ArgumentList '--smoke-test' -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Smoke test failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChiiRoam-Windows-x64
+          path: windows/dist/ChiiRoam.exe
+          if-no-files-found: error
