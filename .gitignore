@@ -7,3 +7,4 @@ __pycache__/
 windows/dist/
 windows/build/
 windows/*.spec
+/dist/

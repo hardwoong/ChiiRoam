@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 mkdir -p .build/local
-swiftc Sources/ChiiRoam/{Meadow,TokenTracker}.swift Tests/ChiiRoamTests/MeadowTests.swift -o .build/local/checks
+swiftc Sources/ChiiRoam/{Meadow,TokenTracker,Updates}.swift Tests/ChiiRoamTests/MeadowTests.swift -o .build/local/checks
 .build/local/checks
 swiftc Sources/ChiiRoam/Spirit.swift Tests/ExportFrames.swift -o .build/local/export
 .build/local/export > .build/local/frames.json

@@ -1,0 +1,93 @@
+name: Release draft
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: draft-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Match a stable tag to VERSION
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          bash scripts/version.sh "$GITHUB_REF_NAME"
+
+  windows:
+    needs: validate
+    uses: ./.github/workflows/windows.yml
+
+  mac:
+    needs: validate
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: bash check.sh
+      - run: bash scripts/dmg.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChiiRoam-macOS
+          path: dist/ChiiRoam.dmg
+          if-no-files-found: error
+
+  draft:
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ChiiRoam-macOS
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: ChiiRoam-Windows-x64
+          path: dist
+      - name: Prepare notes and attach both binaries to a draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          test -s dist/ChiiRoam.dmg
+          test -s dist/ChiiRoam.exe
+          test "$(git rev-parse "$tag^{commit}")" = "$(git rev-parse HEAD)"
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$tag" <<< "$existing"; then
+            echo "::error::A release or draft already exists for $tag. Check Releases."
+            exit 1
+          fi
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD^ 2>/dev/null || true)
+          range=HEAD
+          if [[ -n "$previous" ]]; then range="$previous..HEAD"; fi
+          {
+            echo '## 설치 파일'
+            echo '- Mac (Apple Silicon · Intel) — ChiiRoam.dmg'
+            echo '- Windows 10/11 x64 — ChiiRoam.exe'
+            echo
+            echo '## 변경 내역'
+            git log --no-merges --format='- %s (%h)' "$range"
+          } > notes.md
+          gh release create "$tag" --draft --verify-tag --title "ChiiRoam $tag" \
+            --notes-file notes.md --generate-notes dist/ChiiRoam.dmg dist/ChiiRoam.exe

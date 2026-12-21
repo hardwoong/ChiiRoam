@@ -13,6 +13,19 @@ import SwiftUI
     @Published var state = Meadow()
     @Published var warning = ""
     @Published var visible = true
+    @Published var checking = false
+    @Published var updateMessage = ""
+
+    func checkUpdates() {
+        guard !checking, let version = Updates.current else { return }
+        checking = true
+        updateMessage = ""
+        Task {
+            updateMessage = await Task.detached { Updates.check(version) }.value
+            checking = false
+        }
+    }
+
     @Published var diary = false
     @Published var selected = 0
 
@@ -202,6 +215,16 @@ struct Dashboard: View {
             Toggle("AI 토큰으로 자동 밥 주기", isOn: Binding(get: { s.tracking }, set: host.track))
             Text("100만 토큰당 주먹밥 1개. 포만감이 80% 이하면 함께 먹어요.")
                 .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Text(Updates.current.map { "v" + $0 } ?? "개발용").foregroundStyle(.secondary)
+                Spacer()
+                Button(host.checking ? "확인 중…" : "업데이트 확인", action: host.checkUpdates)
+                    .disabled(host.checking || Updates.current == nil)
+                Link("릴리스 목록", destination: Updates.releases)
+            }.font(.caption)
+            if !host.updateMessage.isEmpty {
+                Text(host.updateMessage).font(.caption).fixedSize(horizontal: false, vertical: true)
+            }
             if !host.warning.isEmpty { Text(host.warning).foregroundStyle(.red) }
             HStack {
                 Button(host.visible ? "숨기기" : "보이기") {

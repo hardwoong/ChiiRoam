@@ -5,6 +5,12 @@ func equal<T: Equatable>(_ lhs: T, _ rhs: T, line: UInt = #line) {
 @main struct MeadowChecks {
     static func main() throws {
         try testWork(); testTracking(); testCare()
+        equal(Updates.compare("0.9.0", "v0.10.0"), "새 버전 v0.10.0이 있어요.")
+        equal(Updates.compare("1.0.0", "v1.0.0"), "최신 버전이에요.")
+        equal(Updates.compare("2.0.0", "v1.9.0"), "설치된 버전이 더 최신이에요.")
+        for tag in ["v1", "v1.2.0-rc1", "0.4.0", "v1.2.03", "v1.2.-1"] {
+            equal(Updates.compare("0.1.0", tag), Updates.unavailable)
+        }
         if CommandLine.arguments.count == 2 {
             let file = URL(fileURLWithPath: CommandLine.arguments[1])
             var m = try JSONDecoder().decode(Meadow.self, from: Data(contentsOf: file))

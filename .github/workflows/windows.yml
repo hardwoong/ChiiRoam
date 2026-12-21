@@ -1,9 +1,10 @@
 name: Windows desktop
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['windows/**', '.github/workflows/windows.yml']
+    paths: ['VERSION', 'windows/**', '.github/workflows/windows.yml']
 permissions:
   contents: read
 jobs:

@@ -2,13 +2,17 @@
 
 새싹이와 친구들이 바탕화면 아래쪽을 산책하고, 밥을 먹고, 낮잠을 잡니다. **AI 도구 없이도 바로 키울 수 있어요.** 코딩 도구를 연동하면 사용한 토큰이 주먹밥으로 바뀝니다.
 
-| 내 컴퓨터 | 처음 시작하는 방법 | 다음부터 실행할 파일 |
-| --- | --- | --- |
-| macOS 14 이상 | [Mac에서 앱 만들기](#mac) | `ChiiRoam.app` |
-| Windows 10·11 x64 | [완성된 실행 파일 받기](#windows) | `ChiiRoam.exe` |
-| Windows에서 다운로드할 파일이 없을 때 | [직접 실행 파일 만들기](#windows-build) | `windows\dist\ChiiRoam.exe` |
+[![macOS DMG 다운로드](https://img.shields.io/badge/macOS%2014%2B-DMG%20다운로드-245749?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/hardwoong/ChiiRoam/releases/latest/download/ChiiRoam.dmg)
+[![Windows EXE 다운로드](https://img.shields.io/badge/Windows%2010%2F11-EXE%20다운로드-215CA6?style=for-the-badge)](https://github.com/hardwoong/ChiiRoam/releases/latest/download/ChiiRoam.exe)
 
-이미 실행했다면 [첫 간식 주기](#first-meal)로 이동하세요. 비공개 저장소이므로 다운로드 링크는 **저장소 접근 권한이 있는 GitHub 계정**으로 로그인한 뒤 열어 주세요.
+**다운로드 전에** 이 비공개 저장소에 접근할 수 있는 GitHub 계정으로 로그인하세요. 버튼은 [발행된 최신 정식 버전](https://github.com/hardwoong/ChiiRoam/releases)으로 연결됩니다. 첫 릴리스가 초안 상태라면 아래 대체 방법을 이용하세요.
+
+| 내 컴퓨터 | 설치 안내 | 다운로드가 안 될 때 |
+| --- | --- | --- |
+| macOS 14 이상 · Apple Silicon 및 Intel | [DMG 설치](#mac) | [Mac에서 직접 빌드](#mac-build) |
+| Windows 10·11 x64 | [EXE 실행](#windows) | [Actions에서 받기](#windows-artifact) 또는 [직접 빌드](#windows-build) |
+
+[첫 간식 주기](#first-meal) · [업데이트 확인](#updates) · [저장 데이터 옮기기](#데이터와-그림)
 
 <a name="mac"></a>
 
@@ -16,7 +20,17 @@
 
 **이미 `ChiiRoam.app`이 있다면** Finder에서 앱을 두 번 클릭하고 화면 오른쪽 위 메뉴 막대의 잎사귀를 찾으세요. Dock에 아이콘이나 큰 창이 뜨지 않아도 정상입니다.
 
-처음에는 소스 파일로 내 Mac에서 실행할 앱을 한 번 만듭니다. 아래 명령은 기본 다운로드 폴더를 기준으로 합니다.
+1. [ChiiRoam.dmg](https://github.com/hardwoong/ChiiRoam/releases/latest/download/ChiiRoam.dmg)를 받은 뒤 두 번 클릭합니다.
+2. 열린 창에서 **ChiiRoam.app**을 **Applications(응용 프로그램)** 폴더로 끌어 놓습니다.
+3. Finder에서 ChiiRoam 디스크를 추출하고 **응용 프로그램**에서 **ChiiRoam**을 엽니다.
+
+현재 Mac 앱은 로컬 서명만 적용되어 Apple 공증을 받지 않았습니다. macOS에서 실행이 차단되면 아래 방법으로 직접 빌드할 수 있습니다.
+
+<a name="mac-build"></a>
+
+### Mac에서 직접 빌드하기
+
+아래 명령은 기본 다운로드 폴더를 기준으로 합니다.
 
 1. **개발 도구 설치** · ⌘ + 스페이스를 누르고 `터미널`을 검색해 엽니다. 아래 명령을 붙여 넣고 Return을 누르세요.
 
@@ -42,15 +56,20 @@
 
 ## Windows에서 시작하기
 
-완성된 실행 파일을 받으면 Python을 설치할 필요가 없습니다.
+1. [ChiiRoam.exe](https://github.com/hardwoong/ChiiRoam/releases/latest/download/ChiiRoam.exe)를 받아 계속 사용할 폴더에 둡니다. Python은 필요하지 않습니다.
+2. 파일을 두 번 클릭합니다. 작업 표시줄 시계 옆 **새싹이 아이콘**을 클릭하세요. 보이지 않으면 **∧** 안에서 찾을 수 있습니다.
+
+Windows 앱에는 배포용 코드 서명이 없습니다. 보안 경고가 표시되면 출처를 확인하세요.
+
+<a name="windows-artifact"></a>
+
+### Windows에서 GitHub Actions 빌드 받기
 
 1. [Windows 빌드 목록](https://github.com/hardwoong/ChiiRoam/actions/workflows/windows.yml)을 엽니다.
 2. 초록색 체크 표시가 있는 가장 최근의 **main** 실행 기록을 클릭합니다.
 3. **Summary** 아래쪽 **Artifacts**에서 **ChiiRoam-Windows-x64**를 눌러 ZIP을 받습니다. 항목이 없거나 만료됐다면 [직접 만들기](#windows-build)로 이동하세요.
 4. ZIP을 마우스 오른쪽 버튼으로 누르고 **모두 추출**을 선택합니다. 압축을 푼 폴더 안의 `ChiiRoam.exe`를 두 번 클릭합니다.
 5. 작업 표시줄 오른쪽 시계 옆에서 **새싹이 아이콘**을 클릭합니다. 보이지 않으면 **∧**를 눌러 숨겨진 아이콘을 확인하세요.
-
-Windows 실행 파일에는 배포용 코드 서명이 없습니다. 보안 경고가 뜨면 파일 출처를 확인하세요. 직접 빌드하는 방법도 아래에 있습니다.
 
 <a name="windows-build"></a>
 
@@ -78,6 +97,16 @@ Windows 실행 파일에는 배포용 코드 서명이 없습니다. 보안 경�
 4. 자동 급식을 원하면 **AI 토큰으로 자동 밥 주기**를 켜세요. 처음 읽은 사용량은 기준값입니다. 그 뒤에 새로 쓴 토큰부터 **다음 한 끼**에 반영됩니다.
 
 **숨기기**는 친구들을 화면에서만 감춥니다. 다시 보려면 **보이기**를, 진행을 멈추고 앱을 닫으려면 **종료**를 누르세요.
+
+<a name="updates"></a>
+
+## 업데이트 확인하기
+
+작은 숲 일지 아래쪽에서 현재 버전과 **업데이트 확인**을 찾을 수 있습니다.
+
+- 이 저장소에 접근 가능한 계정으로 GitHub CLI(`gh`)에 로그인한 경우 **업데이트 확인**을 누르면 최신 정식 릴리스와 설치 버전을 비교합니다. 버튼을 누를 때만 GitHub에 요청하며 플레이 기록이나 AI 사용량은 전송하지 않습니다.
+- CLI가 없거나 앱에서 찾지 못하면 **릴리스 목록**을 눌러 로그인한 브라우저에서 확인하세요. 아직 발행된 릴리스가 없는 경우에도 목록을 확인하세요.
+- 새 버전을 받으면 기존 앱에서 **종료**를 누르고 같은 위치의 앱이나 EXE를 교체한 뒤 다시 여세요. 진행 기록은 별도 폴더에 저장됩니다. 업데이트를 자동으로 설치하지 않습니다.
 
 ## 실행이 잘 안 될 때
 
@@ -113,6 +142,16 @@ Windows 실행 파일에는 배포용 코드 서명이 없습니다. 보안 경�
 macOS는 `~/Library/Application Support/ChiiRoam`, Windows는 `%LOCALAPPDATA%\ChiiRoam`에 저장합니다. 자동 동기화는 없습니다. 기기를 옮길 때는 AI 연동을 끄고 양쪽 앱을 종료한 다음 기존 파일을 백업하고 `state.json`과 `Sprites`를 복사하세요. 0.1 및 0.2 저장 파일은 기존 진행도를 유지하며 새 돌봄 항목이 추가됩니다.
 
 그림 폴더에 사용 권한이 있는 투명 정사각 PNG를 추가하고 다시 시작하면 각 동작을 교체할 수 있습니다. 파일명은 `캐릭터번호-동작번호.png`입니다. 캐릭터는 새싹이 0, 밤톨이 1, 꽃송이 2 순서입니다. 동작은 대기 0, 걷기 1과 2, 수면 3입니다. 없는 그림은 기본 도트를 사용합니다. 공식 캐릭터 이미지는 포함하지 않습니다.
+
+## 릴리스 초안 만들기
+
+저장소 관리자는 Mac에서 다음 순서로 배포를 준비합니다.
+
+1. `VERSION`에 새 버전을 `0.4.0`처럼 점으로 구분한 세 숫자로 적고 변경 사항을 main에 커밋합니다. 첫 설정 때 GitHub CLI에서 저장소 및 워크플로 수정 권한을 확인하세요.
+2. 저장소 루트에서 `./release.command`를 실행합니다. main과 같은 커밋의 버전 태그를 함께 푸시하고 [Release draft 실행](https://github.com/hardwoong/ChiiRoam/actions/workflows/release.yml)을 기다립니다. 이미 사용한 버전 태그를 다른 커밋으로 옮기지 않습니다.
+3. 두 플랫폼의 검사를 통과하면 GitHub Actions가 변경 내역과 `ChiiRoam.dmg`, `ChiiRoam.exe`를 [Releases](https://github.com/hardwoong/ChiiRoam/releases)에 **초안**으로 저장합니다. 발행 전에 두 파일의 설치와 버전을 확인하고 변경 내역을 검토하세요. 정식 최신 버전으로 직접 발행한 뒤 다운로드 버튼이 갱신됩니다.
+
+Mac 설치 파일만 필요하면 `bash scripts/dmg.sh`로 `dist/ChiiRoam.dmg`를 만들 수 있습니다.
 
 ## 개발자용 검사
 

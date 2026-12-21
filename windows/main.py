@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QFrame, QHBoxLayout, QLa
     QListWidget, QMenu, QMessageBox, QProgressBar, QPushButton, QSystemTrayIcon,
     QScrollArea, QVBoxLayout, QWidget)
 
+import updates
 from meadow import Meadow, NAMES, pose
 from token_tracker import TokenTracker
 
@@ -249,6 +250,21 @@ class Dashboard(QWidget):
         note = QLabel("100만 토큰당 주먹밥 1개. 포만감이 80% 이하면 함께 먹어요.")
         note.setWordWrap(True)
         layout.addWidget(note)
+        self.update_results = queue.Queue()
+        version_row = QHBoxLayout()
+        version_row.addWidget(QLabel(f"v{updates.CURRENT}"))
+        version_row.addStretch()
+        self.check_button = QPushButton("업데이트 확인")
+        self.check_button.clicked.connect(self.check_updates)
+        version_row.addWidget(self.check_button)
+        releases = QPushButton("릴리스 목록")
+        releases.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(updates.RELEASES)))
+        version_row.addWidget(releases)
+        layout.addLayout(version_row)
+        self.update_status = QLabel()
+        self.update_status.setWordWrap(True)
+        self.update_status.hide()
+        layout.addWidget(self.update_status)
         self.warning = QLabel()
         self.warning.setWordWrap(True)
         self.warning.setStyleSheet("color: #d75842")
@@ -404,7 +420,19 @@ class Dashboard(QWidget):
             result = None
         self.scans.put((generation, result))
 
+    def check_updates(self):
+        self.check_button.setEnabled(False)
+        self.check_button.setText("확인 중…")
+        self.update_status.hide()
+        threading.Thread(target=lambda: self.update_results.put(updates.check()), daemon=True).start()
+
     def step(self):
+        if not self.update_results.empty():
+            self.check_button.setText("업데이트 확인")
+            self.check_button.setEnabled(True)
+            self.update_status.setText(self.update_results.get_nowait())
+            self.update_status.show()
+            self.fit()
         self.desktop.tick += 1
         if self.desktop.tick >= self.desktop.meal_until:
             for i in range(self.s.friends):
@@ -467,7 +495,10 @@ def smoke_test(app):
         panel.toggle.click()
         panel.track.click()
         panel.track.click()
+        assert updates.components(updates.CURRENT)
+        panel.update_results.put(updates.compare(updates.CURRENT, "v" + updates.CURRENT))
         panel.step()
+        assert panel.update_status.text() == "최신 버전이에요."
         for tick in (0, 150, 400):
             panel.desktop.tick = tick
             panel.desktop.walk_tick = [tick]*3
