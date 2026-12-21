@@ -4,9 +4,20 @@ final class Desktop: NSView {
     var count = 1
     var cottage = false
     var tick = 0 {
-        didSet { if tick >= mealUntil { walkTick += 1 } }
+        didSet {
+            for i in 0..<count where tick >= mealUntil && !pets[i].sleeping && tick >= effectUntil[i] {
+                walkTick[i] += 1
+            }
+        }
     }
-    private var walkTick = 0
+    var pets = Array(repeating: Care(), count: 3)
+    private var walkTick = [0, 0, 0]
+    private var effectUntil = [0, 0, 0]
+    private var marks = ["", "", ""]
+    func react(_ i: Int, _ action: Meadow.Action) {
+        effectUntil[i] = tick + 24
+        marks[i] = action == .wash ? "🫧" : action == .pat ? "♥" : "☀️"
+    }
     var cheer = 0
     var mealUntil = 0
     var hungry = false
@@ -49,14 +60,16 @@ final class Desktop: NSView {
         }
         for i in 0..<count {
             let period = [43.0, 53.0, 35.0][i]
-            let cycle = (Double(walkTick)/10 / period + Double(i)*0.36).truncatingRemainder(dividingBy: 1)
+            let cycle = (Double(walkTick[i])/10 / period + Double(i)*0.36).truncatingRemainder(dividingBy: 1)
             let angle = min(1, cycle/0.75) * 2 * Double.pi
-            let eating = tick < mealUntil
-            let sleeping = cycle > 0.82 && tick >= cheer && !eating
-            let walking = cycle < 0.75 && tick >= cheer && !eating
+            let reacting = tick < effectUntil[i] && !pets[i].sleeping
+            let eating = tick < mealUntil && !pets[i].sleeping && !reacting
+            let free = tick >= cheer && !reacting && !eating && !pets[i].sleeping
+            let sleeping = pets[i].sleeping || (cycle > 0.82 && free)
+            let walking = cycle < 0.75 && free
             let left = cottage ? 102.0 : 12.0
             let x = left + max(0, bounds.width-left-85) * (0.5-0.48*cos(angle))
-            let bob = tick < cheer ? abs(sin(t*8))*18 : walking ? abs(sin(t*7))*4 : 0
+            let bob = sleeping ? 0 : (tick < cheer || reacting) ? abs(sin(t*8))*18 : walking ? abs(sin(t*7))*4 : 0
             let y = 6 + Double(i)*28 + bob
             let pose = sleeping ? 3 : walking ? 1 + tick/3%2 : 0
             NSGraphicsContext.saveGraphicsState()
@@ -66,7 +79,11 @@ final class Desktop: NSView {
             tr.concat()
             frames[i][pose].draw(in: NSRect(x: -36, y: 0, width: 72, height: 72))
             NSGraphicsContext.restoreGraphicsState()
-            if eating {
+            if reacting {
+                let rise = Double(24 - effectUntil[i] + tick) * 0.65
+                (marks[i] as NSString).draw(at: NSPoint(x: x+26, y: y+54+rise),
+                    withAttributes: [.font: NSFont.systemFont(ofSize: 21), .foregroundColor: NSColor.systemPink])
+            } else if eating {
                 let bite = tick % 8 < 4
                 let treat = (mealUntil - tick > 10 ? "🍙" : "♥") as NSString
                 treat.draw(at: NSPoint(x: x + (cycle > 0.375 ? 5 : 42), y: y + (bite ? 18 : 12)),

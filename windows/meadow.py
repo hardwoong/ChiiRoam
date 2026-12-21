@@ -9,7 +9,70 @@ NAMES = ("새싹이", "밤톨이", "꽃송이")
 
 
 @dataclass
+class Care:
+    clean: float = 80.0
+    energy: float = 80.0
+    love: int = 0
+    nap: float = 0.0
+    cooldown: float = 0.0
+
+    def valid(self):
+        return (type(self.love) is int and 0 <= self.love <= 100
+                and all(type(v) in (float, int) and 0 <= v <= limit for v, limit in
+                        [(self.clean, 100), (self.energy, 100), (self.nap, 600), (self.cooldown, 60)]))
+
+    def feeling(self, belly):
+        if self.nap:
+            return f"쿨쿨 · {math.ceil(self.nap)}초"
+        if belly < 30:
+            return "배고파요"
+        if self.energy < 30:
+            return "졸려요"
+        if self.clean < 40:
+            return "씻고 싶어요"
+        if self.cooldown:
+            return "기분 좋아요"
+        return "행복해요" if self.love >= 30 else "편안해요"
+
+    def advance(self, dt):
+        rest = min(self.nap, dt)
+        awake = dt - rest
+        self.nap -= rest
+        self.cooldown = max(0, self.cooldown-dt)
+        self.energy = max(0, min(100, self.energy+rest/10) - awake/180)
+        self.clean = max(0, self.clean-awake/240)
+
+
+@dataclass
 class Meadow:
+    care: list[Care] = field(default_factory=lambda: [Care() for _ in NAMES])
+
+    @property
+    def all_sleeping(self):
+        return all(c.nap for c in self.care[:self.friends])
+
+    def tend(self, index, action):
+        if not 0 <= index < self.friends:
+            return False
+        c = self.care[index]
+        if action == "wash" and not c.nap and c.clean <= 99:
+            c.clean = 100
+            c.love = min(100, c.love + 2)
+            message = "거품 목욕을 했어요."
+        elif action == "pat" and not c.nap:
+            if c.cooldown:
+                return True
+            c.love = min(100, c.love + 1)
+            c.cooldown = 60
+            message = "쓰다듬어 주니 기뻐해요."
+        elif action == "nap":
+            c.nap = 0 if c.nap else 600
+            message = "낮잠을 자러 갔어요." if c.nap else "잠에서 깼어요."
+        else:
+            return False
+        self.log(f"{NAMES[index]} · {message}")
+        return True
+
     fullness: float = 60.0
     riceTokens: int = 0
     meals: int = 0
@@ -29,7 +92,7 @@ class Meadow:
         return "배고파요" if self.fullness < 30 else "배불러요" if self.fullness >= 80 else "산책 중"
 
     def feed(self, automatic=False):
-        if self.fullness > 99 or (automatic and (self.riceTokens < 1_000_000 or self.fullness > 80)):
+        if self.all_sleeping or self.fullness > 99 or (automatic and (self.riceTokens < 1_000_000 or self.fullness > 80)):
             return
         rice = self.riceTokens >= 1_000_000
         if rice:
@@ -45,7 +108,13 @@ class Meadow:
     def advance(self, seconds):
         if seconds <= 0:
             return
-        self.fullness = max(0, self.fullness - min(seconds, 3600)/180)
+        dt = min(seconds, 3600)
+        for i, c in enumerate(self.care[:self.friends]):
+            asleep = c.nap > 0
+            c.advance(dt)
+            if asleep and not c.nap:
+                self.log(NAMES[i] + " · 낮잠을 마쳤어요.")
+        self.fullness = max(0, self.fullness - dt/180)
         if self.tracking:
             self.feed(automatic=True)
         self.progress += min(seconds, 3600)
@@ -108,6 +177,12 @@ class Meadow:
             return cls()
         raw = json.loads(path.read_text(encoding="utf8"))
         if isinstance(raw, dict):
+            raw.setdefault("care", [asdict(Care()) for _ in NAMES])
+            if not isinstance(raw["care"], list) or len(raw["care"]) != 3:
+                raise ValueError("Invalid care list")
+            raw["care"] = [Care(**c) for c in raw["care"]]
+            if not all(c.valid() for c in raw["care"]):
+                raise ValueError("Invalid care value")
             for key, default in (("fullness", 60.0), ("riceTokens", 0), ("meals", 0)):
                 raw.setdefault(key, default)
         if not isinstance(raw, dict) or raw.keys() != asdict(cls()).keys():

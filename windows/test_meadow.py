@@ -8,6 +8,48 @@ from token_tracker import TokenScanResult
 
 
 class Checks(unittest.TestCase):
+    def test_independent_care(self):
+        s = Meadow(coins=5)
+        self.assertFalse(s.tend(1, "pat"))
+        s.buy("invite")
+        self.assertTrue(s.tend(1, "wash"))
+        self.assertFalse(s.tend(1, "wash"))
+        s.tend(1, "pat")
+        s.tend(1, "pat")
+        self.assertEqual([c.love for c in s.care], [0, 3, 0])
+        s.tend(1, "nap")
+        self.assertFalse(s.tend(1, "pat"))
+        self.assertFalse(s.all_sleeping)
+        s.advance(60)
+        c = s.care[1]
+        self.assertEqual((c.energy, c.nap, c.clean), (86, 540, 100))
+        self.assertLess(s.care[0].energy, 80)
+        s.tend(0, "nap")
+        s.tracking = True
+        s.riceTokens = 1_000_000
+        s.advance(10)
+        s.feed()
+        self.assertEqual(s.meals, 0)
+        s.advance(530)
+        self.assertEqual((s.meals, c.nap, s.care[0].nap), (1, 0, 60))
+        s.tend(0, "nap")
+        self.assertEqual(s.care[0].nap, 0)
+        s.tend(1, "pat")
+        self.assertEqual(c.love, 4)
+
+    def test_care_save(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"state.json"
+            s = Meadow()
+            s.tend(0, "nap")
+            s.advance(111)
+            s.save(path)
+            self.assertEqual(Meadow.load(path).care[0].nap, 489)
+            s.care.pop()
+            s.save(path)
+            with self.assertRaises(ValueError):
+                Meadow.load(path)
+
     def test_jobs(self):
         s = Meadow()
         self.assertFalse(s.buy("invite"))

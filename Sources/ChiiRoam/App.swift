@@ -14,6 +14,13 @@ import SwiftUI
     @Published var warning = ""
     @Published var visible = true
     @Published var diary = false
+    @Published var selected = 0
+
+    func tend(_ action: Meadow.Action) {
+        guard state.tend(selected, action) else { return }
+        desktop.react(selected, action)
+        sync()
+    }
     let desktop = Desktop()
     let folder = URL.applicationSupportDirectory.appendingPathComponent("ChiiRoam")
     var file: URL { folder.appendingPathComponent("state.json") }
@@ -28,7 +35,7 @@ import SwiftUI
             try FileManager.default.createDirectory(at: skins, withIntermediateDirectories: true)
             if FileManager.default.fileExists(atPath: file.path) {
                 state = try JSONDecoder().decode(Meadow.self, from: Data(contentsOf: file))
-                guard (1...3).contains(state.friends), (0...3).contains(state.rank),
+                guard state.pets.count == 3, state.pets.allSatisfy({ $0.valid }), (1...3).contains(state.friends), (0...3).contains(state.rank),
                       (0...100).contains(state.belly), (0...5_000_000).contains(state.rice),
                       state.totals.allSatisfy({ $0 >= 0 }), (0..<600).contains(state.progress) else {
                     state = Meadow()
@@ -63,6 +70,7 @@ import SwiftUI
         let now = ProcessInfo.processInfo.systemUptime
         let jobs = state.jobs
         state.advance(seconds: now-last)
+        desktop.pets = state.pets
         last = now
         if jobs != state.jobs { celebrate() }
         else if shownMeals != state.eaten || desktop.tick % 300 == 0 { sync() }
@@ -75,6 +83,7 @@ import SwiftUI
             shownMeals = state.eaten
         }
         desktop.hungry = state.belly < 30
+        desktop.pets = state.pets
         desktop.count = state.friends
         desktop.cottage = state.house
         guard canSave else { return }
@@ -101,8 +110,36 @@ import SwiftUI
 struct Dashboard: View {
     @ObservedObject var host: Host
     var s: Meadow { host.state }
+    var friend: Care { s.pets[host.selected] }
+
+    var carePanel: some View {
+        VStack(spacing: 7) {
+            HStack {
+                Text(friend.feeling(s.belly)).bold()
+                Spacer()
+                Label("애정 \(friend.love)", systemImage: "heart.fill").foregroundStyle(.pink)
+            }
+            HStack(spacing: 12) {
+                Gauge(value: friend.clean, in: 0...100) { Text("청결 \(Int(friend.clean))%") }.tint(.cyan)
+                Gauge(value: friend.energy, in: 0...100) { Text("기운 \(Int(friend.energy))%") }.tint(.mint)
+            }.font(.caption)
+            HStack {
+                Button("씻기기") { host.tend(.wash) }.disabled(friend.sleeping || friend.clean > 99)
+                Button("쓰다듬기") { host.tend(.pat) }.disabled(friend.sleeping)
+                Button(friend.sleeping ? "깨우기" : "재우기") { host.tend(.nap) }
+            }
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }.frame(height: 510)
+        }
+    }
+
+    var content: some View {
+        VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text("작은 숲 일지").font(.title2.bold())
                 Spacer()
@@ -110,20 +147,26 @@ struct Dashboard: View {
             }
             HStack(spacing: 18) {
                 ForEach(0..<3, id: \.self) { i in
-                    VStack {
-                        Image(nsImage: host.desktop.frames[i][0]).interpolation(.none).resizable()
-                            .frame(width: 56,height: 56)
-                        Text(Meadow.names[i]).font(.caption.bold())
-                    }.opacity(i < s.friends ? 1 : 0.3).frame(maxWidth: .infinity)
+                    Button { host.selected = i } label: {
+                        VStack {
+                            Image(nsImage: host.desktop.frames[i][s.pets[i].sleeping ? 3 : 0])
+                                .interpolation(.none).resizable().frame(width: 56, height: 56)
+                            Text(Meadow.names[i]).font(.caption.bold())
+                        }.frame(maxWidth: .infinity).padding(.vertical, 4)
+                            .background(host.selected == i ? Color.green.opacity(0.2) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 12))
+                    }.buttonStyle(.plain).disabled(i >= s.friends).opacity(i < s.friends ? 1 : 0.3)
                 }
-            }.padding(12).background(.green.opacity(0.11), in: RoundedRectangle(cornerRadius: 16))
+            }.padding(6).background(.green.opacity(0.11), in: RoundedRectangle(cornerRadius: 16))
+            carePanel
+            Divider()
             HStack {
-                Text("포만감 \(Int(s.belly))% · \(s.mood)").bold()
+                Text("공동 포만감 \(Int(s.belly))%").bold()
                 Spacer()
                 Button(s.rice >= 1_000_000 ? "🍙 밥 주기" : "간식 주기") {
                     host.state.feed()
                     host.sync()
-                }.disabled(s.belly > 99)
+                }.disabled(s.belly > 99 || s.allSleeping)
             }
             ProgressView(value: s.belly, total: 100).tint(.orange)
             Text("🍙 \(s.rice / 1_000_000) / 5개 저장 · 다음 한 끼 \(s.rice == 5_000_000 ? 100 : (s.rice % 1_000_000)/10_000)%")

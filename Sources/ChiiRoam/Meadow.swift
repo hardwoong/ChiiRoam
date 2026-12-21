@@ -1,6 +1,68 @@
 import Foundation
 
+struct Care: Codable {
+    var clean = 80.0
+    var energy = 80.0
+    var love = 0
+    var nap = 0.0
+    var cooldown = 0.0
+    var sleeping: Bool { nap > 0 }
+    var valid: Bool {
+        [clean, energy].allSatisfy { (0...100).contains($0) } &&
+        (0...100).contains(love) && (0...600).contains(nap) && (0...60).contains(cooldown)
+    }
+    func feeling(_ belly: Double) -> String {
+        if sleeping { return "쿨쿨 · \(Int(ceil(nap)))초" }
+        if belly < 30 { return "배고파요" }
+        if energy < 30 { return "졸려요" }
+        if clean < 40 { return "씻고 싶어요" }
+        if cooldown > 0 { return "기분 좋아요" }
+        return love >= 30 ? "행복해요" : "편안해요"
+    }
+    mutating func advance(_ dt: Double) {
+        let rest = min(nap, dt)
+        let awake = dt - rest
+        nap -= rest
+        cooldown = max(0, cooldown-dt)
+        energy = max(0, min(100, energy + rest/10) - awake/180)
+        clean = max(0, clean-awake/240)
+    }
+}
+
 struct Meadow: Codable {
+    var care: [Care]?
+    var pets: [Care] { care ?? Array(repeating: Care(), count: 3) }
+    var allSleeping: Bool { pets.prefix(friends).allSatisfy { $0.sleeping } }
+    enum Action { case wash, pat, nap }
+
+    @discardableResult
+    mutating func tend(_ index: Int, _ action: Action) -> Bool {
+        guard (0..<friends).contains(index) else { return false }
+        var group = pets
+        var c = group[index]
+        let message: String
+        switch action {
+        case .wash where !c.sleeping && c.clean <= 99:
+            c.clean = 100
+            c.love = min(100, c.love + 2)
+            message = "거품 목욕을 했어요."
+        case .pat where !c.sleeping:
+            if c.cooldown == 0 {
+                c.love = min(100, c.love + 1)
+                c.cooldown = 60
+            } else { return true }
+            message = "쓰다듬어 주니 기뻐해요."
+        case .nap:
+            c.nap = c.sleeping ? 0 : 600
+            message = c.sleeping ? "낮잠을 자러 갔어요." : "잠에서 깼어요."
+        default: return false
+        }
+        group[index] = c
+        care = group
+        log("\(Self.names[index]) · \(message)")
+        return true
+    }
+
     // Optional fields let 0.1 saves load without resetting any progress.
     var fullness: Double?
     var riceTokens: Int64?
@@ -11,7 +73,7 @@ struct Meadow: Codable {
     var mood: String { belly < 30 ? "배고파요" : belly >= 80 ? "배불러요" : "산책 중" }
 
     mutating func feed(automatic: Bool = false) {
-        guard belly <= 99, !automatic || (rice >= 1_000_000 && belly <= 80) else { return }
+        guard !allSleeping, belly <= 99, !automatic || (rice >= 1_000_000 && belly <= 80) else { return }
         let fromRice = rice >= 1_000_000
         if fromRice { riceTokens = rice - 1_000_000 }
         fullness = min(100, belly + 20)
@@ -38,7 +100,15 @@ struct Meadow: Codable {
 
     mutating func advance(seconds: Double) {
         guard seconds > 0 else { return }
-        fullness = max(0, belly - min(seconds, 3600)/180)
+        let dt = min(seconds, 3600)
+        var group = pets
+        for i in 0..<friends {
+            let asleep = group[i].sleeping
+            group[i].advance(dt)
+            if asleep && !group[i].sleeping { log(Self.names[i] + " · 낮잠을 마쳤어요.") }
+        }
+        care = group
+        fullness = max(0, belly - dt/180)
         if tracking { feed(automatic: true) }
         progress += min(seconds, 3600)
         while progress >= 600 {

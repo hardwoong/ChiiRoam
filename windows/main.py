@@ -1,6 +1,7 @@
 """ChiiRoam Windows desktop and notification-area dashboard."""
 import ctypes
 import json
+import math
 import os
 import queue
 import sys
@@ -9,11 +10,11 @@ import threading
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QLockFile, Qt, QTimer, QUrl
+from PySide6.QtCore import QLockFile, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import (QApplication, QCheckBox, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QFrame, QHBoxLayout, QLabel,
     QListWidget, QMenu, QMessageBox, QProgressBar, QPushButton, QSystemTrayIcon,
-    QVBoxLayout, QWidget)
+    QScrollArea, QVBoxLayout, QWidget)
 
 from meadow import Meadow, NAMES, pose
 from token_tracker import TokenTracker
@@ -45,7 +46,10 @@ class Desktop(QWidget):
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.s = state
         self.sprites = sprites
-        self.tick = self.walk_tick = self.cheer = self.meal_until = 0
+        self.tick = self.cheer = self.meal_until = 0
+        self.walk_tick = [0, 0, 0]
+        self.effect_until = [0, 0, 0]
+        self.marks = ["", "", ""]
         self.screen_ref = None
         self.reposition()
         QApplication.instance().primaryScreenChanged.connect(self.reposition)
@@ -82,9 +86,15 @@ class Desktop(QWidget):
                 p.drawText(10, 157, "🛖")
             for i in range(self.s.friends):
                 x, y, frame, flip, text = pose(
-                    i, self.tick, self.cheer, self.width(), self.s.house, self.walk_tick)
-                eating = self.tick < self.meal_until
-                if eating:
+                    i, self.tick, self.cheer, self.width(), self.s.house, self.walk_tick[i])
+                asleep = self.s.care[i].nap > 0
+                reacting = not asleep and self.tick < self.effect_until[i]
+                eating = not asleep and not reacting and self.tick < self.meal_until
+                if asleep:
+                    y, frame, text = 6+i*28, 3, " zZ "
+                elif reacting:
+                    y, frame, text = 6+i*28+round(abs(math.sin(self.tick*0.8))*18), 0, ""
+                elif eating:
                     frame, text = 0, ""
                 elif self.s.fullness < 30 and i == 0 and frame != 3 and self.tick % 200 < 36:
                     text = "배고파요"
@@ -94,6 +104,13 @@ class Desktop(QWidget):
                 p.scale(-1 if flip else 1, 1)
                 p.drawPixmap(-36, -72, 72, 72, self.sprites[i, frame])
                 p.restore()
+                if reacting:
+                    font = QFont("Segoe UI Emoji")
+                    font.setPixelSize(21)
+                    p.setFont(font)
+                    p.setPen(QColor("#ec5279"))
+                    rise = round((24-self.effect_until[i]+self.tick)*0.65)
+                    p.drawText(x+26, bottom-54-rise, self.marks[i])
                 if eating:
                     bite = self.tick % 8 < 4
                     font = QFont("Segoe UI Emoji")
@@ -138,7 +155,17 @@ class Dashboard(QWidget):
         self.last = self.saved = time.monotonic()
         self.save_error = self.scan_error = ""
         self.desktop.show()
-        layout = QVBoxLayout(self)
+        self.selected = 0
+        self.scroll = QScrollArea()
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self.scroll)
+        self.content = QWidget()
+        layout = QVBoxLayout(self.content)
+        self.scroll.setWidget(self.content)
         layout.setContentsMargins(20, 16, 20, 16)
         layout.setSpacing(10)
         head = QHBoxLayout()
@@ -154,14 +181,31 @@ class Dashboard(QWidget):
         roster.setObjectName("roster")
         row = QHBoxLayout(roster)
         self.portraits = []
-        for name in NAMES:
+        for index, name in enumerate(NAMES):
             col = QVBoxLayout()
-            pic = QLabel()
+            pic = QPushButton()
+            pic.setCheckable(True)
+            pic.setIconSize(QSize(48, 48))
+            pic.setAccessibleName(name)
+            pic.setStyleSheet("QPushButton {border: 0; border-radius: 10px;} QPushButton:checked {background: rgba(72,180,111,64);}")
+            pic.clicked.connect(lambda checked=False, i=index: self.select(i))
             self.portraits.append(pic)
             col.addWidget(pic, alignment=Qt.AlignCenter)
             col.addWidget(QLabel(name), alignment=Qt.AlignCenter)
             row.addLayout(col)
         layout.addWidget(roster)
+        self.feeling = QLabel()
+        self.stats = QLabel()
+        layout.addWidget(self.feeling)
+        layout.addWidget(self.stats)
+        buttons = QHBoxLayout()
+        self.actions = {}
+        for action, caption in [("wash", "씻기기"), ("pat", "쓰다듬기"), ("nap", "재우기")]:
+            btn = QPushButton(caption)
+            btn.clicked.connect(lambda checked=False, key=action: self.tend(key))
+            buttons.addWidget(btn)
+            self.actions[action] = btn
+        layout.addLayout(buttons)
         care = QHBoxLayout()
         self.belly = QLabel()
         self.feed_button = QPushButton()
@@ -245,8 +289,9 @@ class Dashboard(QWidget):
                 self.open_panel()
 
     def fit(self):
-        self.adjustSize()
         r = QApplication.primaryScreen().availableGeometry()
+        self.content.layout().activate()
+        self.setFixedHeight(min(r.height()-24, self.content.sizeHint().height()+4))
         self.move(r.right()-self.width()-12, max(r.top(), r.bottom()-self.height()-12))
 
     def open_panel(self):
@@ -267,8 +312,10 @@ class Dashboard(QWidget):
             icon.fill(Qt.transparent)
             with QPainter(icon) as p:
                 p.setOpacity(1 if i < s.friends else 0.3)
-                p.drawPixmap(0, 0, 56, 56, self.desktop.sprites[i, 0])
-            pic.setPixmap(icon)
+                p.drawPixmap(0, 0, 56, 56, self.desktop.sprites[i, 3 if s.care[i].nap else 0])
+            pic.setIcon(QIcon(icon))
+            pic.setEnabled(i < s.friends)
+            pic.setChecked(i == self.selected)
         invite = self.buttons["invite"]
         invite.setVisible(s.friends < 3)
         if s.friends < 3:
@@ -287,16 +334,33 @@ class Dashboard(QWidget):
         if self.isVisible():
             self.fit()
 
+    def select(self, i):
+        self.selected = i
+        self.refresh()
+
+    def tend(self, action):
+        i = self.selected
+        if self.s.tend(i, action):
+            self.desktop.effect_until[i] = self.desktop.tick + 24
+            self.desktop.marks[i] = {"wash": "🫧", "pat": "♥", "nap": "☀️"}[action]
+            self.save()
+
     def feed(self):
         self.s.feed()
         self.save()
 
     def update_progress(self):
         s = self.s
-        self.belly.setText(f"포만감 {int(s.fullness)}% · {s.mood}")
+        c = s.care[self.selected]
+        self.feeling.setText(f"{c.feeling(s.fullness)}     ♥ 애정 {c.love}")
+        self.stats.setText(f"청결 {int(c.clean)}%     기운 {int(c.energy)}%")
+        self.actions["wash"].setEnabled(not c.nap and c.clean <= 99)
+        self.actions["pat"].setEnabled(not c.nap)
+        self.actions["nap"].setText("깨우기" if c.nap else "재우기")
+        self.belly.setText(f"공동 포만감 {int(s.fullness)}%")
         self.food_bar.setValue(int(s.fullness))
         self.feed_button.setText("🍙 밥 주기" if s.riceTokens >= 1_000_000 else "간식 주기")
-        self.feed_button.setEnabled(s.fullness <= 99)
+        self.feed_button.setEnabled(s.fullness <= 99 and not s.all_sleeping)
         percent = 100 if s.riceTokens == 5_000_000 else s.riceTokens % 1_000_000 // 10_000
         self.pantry.setText(f"🍙 {s.riceTokens//1_000_000} / 5개 저장 · 다음 한 끼 {percent}%")
         job = "숲 토벌" if self.s.jobs % 4 == 3 else "풀 뽑기"
@@ -343,16 +407,19 @@ class Dashboard(QWidget):
     def step(self):
         self.desktop.tick += 1
         if self.desktop.tick >= self.desktop.meal_until:
-            self.desktop.walk_tick += 1
+            for i in range(self.s.friends):
+                if not self.s.care[i].nap and self.desktop.tick >= self.desktop.effect_until[i]:
+                    self.desktop.walk_tick[i] += 1
         if self.desktop.isVisible():
             self.desktop.update()
         now = time.monotonic()
         if now-self.last < 1:
             return
         jobs = self.s.jobs
+        sleeping = [c.nap > 0 for c in self.s.care]
         self.s.advance(now-self.last)
         self.last = now
-        changed = False
+        changed = sleeping != [c.nap > 0 for c in self.s.care]
         if not self.scans.empty():
             generation, snapshot = self.scans.get_nowait()
             self.busy = False
@@ -385,6 +452,13 @@ def smoke_test(app):
         panel.buttons["invite"].click()
         panel.buttons["invite"].click()
         panel.buttons["exam"].click()
+        panel.portraits[1].click()
+        panel.actions["wash"].click()
+        panel.actions["pat"].click()
+        panel.actions["nap"].click()
+        assert panel.s.care[1].love == 3 and panel.s.care[1].nap == 600
+        assert not panel.actions["pat"].isEnabled()
+        panel.actions["nap"].click()
         panel.s.advance(2400)
         panel.refresh()
         panel.buttons["cottage"].click()
@@ -395,7 +469,8 @@ def smoke_test(app):
         panel.track.click()
         panel.step()
         for tick in (0, 150, 400):
-            panel.desktop.tick = panel.desktop.walk_tick = tick
+            panel.desktop.tick = tick
+            panel.desktop.walk_tick = [tick]*3
             assert not panel.desktop.grab().isNull()
         state = Meadow.load(panel.file)
         assert state.house and state.friends == 3 and state.rank == 1

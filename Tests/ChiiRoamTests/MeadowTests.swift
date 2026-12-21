@@ -4,17 +4,55 @@ func equal<T: Equatable>(_ lhs: T, _ rhs: T, line: UInt = #line) {
 }
 @main struct MeadowChecks {
     static func main() throws {
-        try testWork(); testTracking()
+        try testWork(); testTracking(); testCare()
         if CommandLine.arguments.count == 2 {
             let file = URL(fileURLWithPath: CommandLine.arguments[1])
             var m = try JSONDecoder().decode(Meadow.self, from: Data(contentsOf: file))
             equal(m.coins, 31)
             equal(m.belly, 60)
+            equal(m.pets[1].love, m.care == nil ? 0 : 11)
             m.feed()
+            m.tend(0, .pat)
+            m.tend(0, .nap)
             try JSONEncoder().encode(m).write(to: file)
         }
         print("Meadow checks passed")
     }
+    static func testCare() {
+        var m = Meadow()
+        precondition(!m.tend(1, .pat))
+        m.coins = 5
+        m.buy(.invite)
+        precondition(m.tend(1, .wash))
+        precondition(!m.tend(1, .wash))
+        m.tend(1, .pat)
+        m.tend(1, .pat)
+        equal(m.pets[1].love, 3)
+        equal(m.pets[0].love, 0)
+        m.tend(1, .nap)
+        precondition(!m.tend(1, .pat))
+        precondition(!m.allSleeping)
+        m.advance(seconds: 60)
+        equal(m.pets[1].energy, 86)
+        equal(m.pets[1].nap, 540)
+        equal(m.pets[1].clean, 100)
+        precondition(m.pets[0].energy < 80)
+        m.tend(0, .nap)
+        m.tracking = true
+        m.riceTokens = 1_000_000
+        m.advance(seconds: 10)
+        m.feed()
+        equal(m.eaten, 0)
+        m.advance(seconds: 530)
+        equal(m.eaten, 1)
+        equal(m.pets[1].nap, 0)
+        equal(m.pets[0].nap, 60)
+        m.tend(0, .nap)
+        equal(m.pets[0].nap, 0)
+        m.tend(1, .pat)
+        equal(m.pets[1].love, 4)
+    }
+
     static func testWork() throws {
         var m = Meadow()
         m.buy(.invite)
