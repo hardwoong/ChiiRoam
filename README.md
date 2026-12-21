@@ -1,6 +1,93 @@
 # ChiiRoam · 작은 숲 일지
 
-컴퓨터를 쓰는 동안 새싹이와 친구들이 바탕화면 아래쪽을 산책하고, 밥을 먹고, 낮잠을 잡니다. macOS 메뉴 막대나 Windows 알림 영역의 아이콘을 누르면 작은 숲 일지가 열립니다. 바탕화면의 캐릭터는 마우스 클릭을 가로채지 않습니다.
+새싹이와 친구들이 바탕화면 아래쪽을 산책하고, 밥을 먹고, 낮잠을 잡니다. **AI 도구 없이도 바로 키울 수 있어요.** 코딩 도구를 연동하면 사용한 토큰이 주먹밥으로 바뀝니다.
+
+| 내 컴퓨터 | 처음 시작하는 방법 | 다음부터 실행할 파일 |
+| --- | --- | --- |
+| macOS 14 이상 | [Mac에서 앱 만들기](#mac) | `ChiiRoam.app` |
+| Windows 10·11 x64 | [완성된 실행 파일 받기](#windows) | `ChiiRoam.exe` |
+| Windows에서 다운로드할 파일이 없을 때 | [직접 실행 파일 만들기](#windows-build) | `windows\dist\ChiiRoam.exe` |
+
+이미 실행했다면 [첫 간식 주기](#first-meal)로 이동하세요. 비공개 저장소이므로 다운로드 링크는 **저장소 접근 권한이 있는 GitHub 계정**으로 로그인한 뒤 열어 주세요.
+
+<a name="mac"></a>
+
+## Mac에서 시작하기
+
+**이미 `ChiiRoam.app`이 있다면** Finder에서 앱을 두 번 클릭하고 화면 오른쪽 위 메뉴 막대의 잎사귀를 찾으세요. Dock에 아이콘이나 큰 창이 뜨지 않아도 정상입니다.
+
+처음에는 소스 파일로 내 Mac에서 실행할 앱을 한 번 만듭니다. 아래 명령은 기본 다운로드 폴더를 기준으로 합니다.
+
+1. **개발 도구 설치** · ⌘ + 스페이스를 누르고 `터미널`을 검색해 엽니다. 아래 명령을 붙여 넣고 Return을 누르세요.
+
+   ```bash
+   xcode-select --install
+   ```
+
+   설치 창이 뜨면 설치가 끝날 때까지 기다리세요. 이미 설치됐다는 메시지가 나오면 다음 단계로 넘어갑니다.
+
+2. **소스 받기** · [ChiiRoam 소스 ZIP 다운로드](https://github.com/hardwoong/ChiiRoam/archive/refs/heads/main.zip)를 누릅니다. Finder의 **다운로드**에 `ChiiRoam-main` 폴더가 보이는지 확인하세요. ZIP 파일만 있다면 두 번 클릭해 압축을 풉니다.
+
+3. **앱 만들고 열기** · 터미널에 아래 한 줄을 붙여 넣고 Return을 누르세요. 앱이 만들어지면 자동으로 열립니다.
+
+   ```bash
+   cd "$HOME/Downloads/ChiiRoam-main" && bash build.sh && open ChiiRoam.app
+   ```
+
+   다른 폴더에 풀었다면 터미널에 `cd`와 공백 한 칸을 입력한 뒤, **build.sh가 들어 있는 폴더**를 터미널로 끌어 놓고 Return을 누르세요. 이어서 `bash build.sh && open ChiiRoam.app`을 실행합니다.
+
+4. **다음 실행 준비** · Finder에서 방금 만든 `ChiiRoam.app`을 **응용 프로그램** 폴더로 옮겨 두세요. 다음부터는 Spotlight에서 `ChiiRoam`을 검색해 열 수 있습니다.
+
+<a name="windows"></a>
+
+## Windows에서 시작하기
+
+완성된 실행 파일을 받으면 Python을 설치할 필요가 없습니다.
+
+1. [Windows 빌드 목록](https://github.com/hardwoong/ChiiRoam/actions/workflows/windows.yml)을 엽니다.
+2. 초록색 체크 표시가 있는 가장 최근의 **main** 실행 기록을 클릭합니다.
+3. **Summary** 아래쪽 **Artifacts**에서 **ChiiRoam-Windows-x64**를 눌러 ZIP을 받습니다. 항목이 없거나 만료됐다면 [직접 만들기](#windows-build)로 이동하세요.
+4. ZIP을 마우스 오른쪽 버튼으로 누르고 **모두 추출**을 선택합니다. 압축을 푼 폴더 안의 `ChiiRoam.exe`를 두 번 클릭합니다.
+5. 작업 표시줄 오른쪽 시계 옆에서 **새싹이 아이콘**을 클릭합니다. 보이지 않으면 **∧**를 눌러 숨겨진 아이콘을 확인하세요.
+
+Windows 실행 파일에는 배포용 코드 서명이 없습니다. 보안 경고가 뜨면 파일 출처를 확인하세요. 직접 빌드하는 방법도 아래에 있습니다.
+
+<a name="windows-build"></a>
+
+### Windows에서 직접 실행 파일 만들기
+
+1. [Python 3.12 공식 설치 페이지](https://www.python.org/downloads/release/python-31210/#files)에서 **Windows installer (64-bit)**를 선택해 설치합니다. 설치 옵션에 **Python Launcher** 또는 **py launcher**가 있으면 포함하세요.
+2. [소스 ZIP](https://github.com/hardwoong/ChiiRoam/archive/refs/heads/main.zip)을 받아 **모두 추출**을 선택합니다. 소스 ZIP에는 완성된 EXE가 들어 있지 않습니다.
+3. 압축을 푼 폴더에서 `windows` 폴더를 엽니다. `build.bat`이 보이면 탐색기 주소 표시줄에 `cmd`를 입력하고 Enter를 누르세요.
+4. 열린 명령 프롬프트에서 아래 명령을 한 줄씩 실행합니다. 첫 줄에 `Python 3.12.x`가 표시되어야 합니다.
+
+   ```bat
+   py -3.12 --version
+   build.bat
+   ```
+
+5. 처음에는 인터넷으로 필요한 패키지를 받고 테스트를 실행합니다. **`Ready: dist\ChiiRoam.exe`**가 나오면 `dist` 폴더를 열고 `ChiiRoam.exe`를 두 번 클릭하세요. 다음부터는 이 파일만 실행하면 됩니다.
+
+<a name="first-meal"></a>
+
+## 첫 간식 주기
+
+1. 열려 있는 창을 잠시 최소화하세요. 바탕화면 아래쪽에 새싹이가 걸어 다닙니다. 캐릭터 위를 클릭해도 바탕화면으로 클릭이 전달됩니다.
+2. Mac은 **메뉴 막대의 잎사귀**, Windows는 **시계 옆 새싹이**를 클릭해 **작은 숲 일지**를 엽니다.
+3. 새 게임이라면 **간식 주기**를 눌러 보세요. 포만감이 약 20%p 오르고 **산책 기록**에 식사가 남습니다. **쓰다듬기**를 누르면 하트도 볼 수 있어요.
+4. 자동 급식을 원하면 **AI 토큰으로 자동 밥 주기**를 켜세요. 처음 읽은 사용량은 기준값입니다. 그 뒤에 새로 쓴 토큰부터 **다음 한 끼**에 반영됩니다.
+
+**숨기기**는 친구들을 화면에서만 감춥니다. 다시 보려면 **보이기**를, 진행을 멈추고 앱을 닫으려면 **종료**를 누르세요.
+
+## 실행이 잘 안 될 때
+
+| 증상 | 확인할 곳 |
+| --- | --- |
+| GitHub 링크에서 404가 떠요 | 로그인한 계정으로 [저장소 첫 화면](https://github.com/hardwoong/ChiiRoam)을 볼 수 있는지 확인하세요. |
+| Mac에서 `No such file or directory`가 떠요 | 다운로드 폴더 이름에 숫자가 붙었을 수 있습니다. 위 Mac 3단계의 폴더 끌어 놓기 방법을 사용하세요. |
+| Windows에서 `py`를 찾을 수 없어요 | Python 3.12 설치 옵션에서 Launcher를 확인하고 명령 프롬프트를 새로 여세요. |
+| 아이콘은 있는데 친구가 안 보여요 | 일지에 **보이기**가 있으면 누르세요. 주 모니터에서 다른 창을 최소화하고 바탕화면 아래쪽을 확인하세요. |
+| 자동 급식이 바로 시작되지 않아요 | 약 25초마다 집계합니다. 새로 쓴 토큰이 100만 개 이상이고 포만감이 80% 이하일 때 먹습니다. 모두 낮잠 중이면 일어날 때까지 기다립니다. |
 
 ## 친구 돌보기
 
@@ -21,17 +108,17 @@
 
 10분마다 풀 뽑기로 5잎을 얻습니다. 네 번째 일마다 숲 토벌로 12잎을 얻습니다. 밤톨이와 꽃송이는 각각 5잎과 10잎에 초대합니다. 일을 3회씩 마칠 때마다 10잎으로 자격시험에 응시하면 합격합니다. 등급마다 일 보상이 1잎 늘어납니다. 25잎으로 오두막도 지을 수 있습니다. 최근 일기는 40개까지 남습니다.
 
-## 실행 및 빌드
-
-- **macOS 14 이상**에서 Xcode Command Line Tools를 설치한 뒤 `./build.sh`로 빌드하고 Finder에서 ChiiRoam.app을 엽니다. Swift와 Python 3.9 이상이 있으면 `./check.sh`로 양쪽 규칙, 도트 데이터, 저장 파일 왕복 호환을 검사합니다.
-- **Windows 10/11 x64**에서는 GitHub Actions의 Windows desktop 빌드가 성공하면 ChiiRoam-Windows-x64 아티팩트를 받아 압축을 풀고 ChiiRoam.exe를 실행합니다. 자체 빌드는 Python 3.12와 Python Launcher 설치 후 `windows\build.bat`을 실행합니다. 가상환경 구성, 의존성 설치, 규칙과 UI 검사 후 `windows\dist\ChiiRoam.exe`가 생성됩니다. Windows 앱에는 배포용 코드 서명이 없습니다.
-- 원본 도트를 바꿀 때는 Spirit.swift 수정 후 `swiftc Sources/ChiiRoam/Spirit.swift Tests/ExportFrames.swift -o /tmp/ChiiRoam-export && /tmp/ChiiRoam-export > windows/frames.json`으로 양쪽 그림을 맞춥니다.
-
 ## 데이터와 그림
 
 macOS는 `~/Library/Application Support/ChiiRoam`, Windows는 `%LOCALAPPDATA%\ChiiRoam`에 저장합니다. 자동 동기화는 없습니다. 기기를 옮길 때는 AI 연동을 끄고 양쪽 앱을 종료한 다음 기존 파일을 백업하고 `state.json`과 `Sprites`를 복사하세요. 0.1 및 0.2 저장 파일은 기존 진행도를 유지하며 새 돌봄 항목이 추가됩니다.
 
 그림 폴더에 사용 권한이 있는 투명 정사각 PNG를 추가하고 다시 시작하면 각 동작을 교체할 수 있습니다. 파일명은 `캐릭터번호-동작번호.png`입니다. 캐릭터는 새싹이 0, 밤톨이 1, 꽃송이 2 순서입니다. 동작은 대기 0, 걷기 1과 2, 수면 3입니다. 없는 그림은 기본 도트를 사용합니다. 공식 캐릭터 이미지는 포함하지 않습니다.
+
+## 개발자용 검사
+
+Mac에서 소스 폴더를 열고 Swift와 Python 3.9 이상이 준비된 상태에서 `bash check.sh`를 실행하세요. 양쪽 육성 규칙과 도트 데이터, 저장 파일 왕복 호환을 검사합니다. Windows 화면 검사는 `windows\build.bat`에 포함돼 있습니다.
+
+원본 도트를 바꿀 때는 Spirit.swift 수정 후 `swiftc Sources/ChiiRoam/Spirit.swift Tests/ExportFrames.swift -o /tmp/ChiiRoam-export && /tmp/ChiiRoam-export > windows/frames.json`으로 양쪽 그림을 맞춥니다.
 
 ## 출처
 
