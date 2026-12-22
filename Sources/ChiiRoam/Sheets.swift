@@ -3,8 +3,18 @@ import ImageIO
 
 // Local v2 sheets have eight columns, top-left origin and 192 × 208 cells.
 struct Sheet {
-    static let folders = ["chiikawa", "hachiware", "usagi"]
-    static let names = ["치이카와", "하치와레", "우사기"]
+    static let folders = Roster.ids
+    static let names = Roster.names
+    static func available(in folder: URL) -> [String] {
+        folders.filter { key in
+            let url = folder.appendingPathComponent(key).appendingPathComponent("spritesheet.png")
+            guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let metadata = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any]
+            else { return false }
+            return metadata[kCGImagePropertyPixelWidth] as? Int == 1536 &&
+                   metadata[kCGImagePropertyPixelHeight] as? Int == 2288
+        }
+    }
     static let lengths = [6, 8, 8, 4, 5, 8, 6, 6, 6]
     let rows: [[NSImage]]
 

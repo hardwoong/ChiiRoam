@@ -11,22 +11,20 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QLockFile, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import (QApplication, QCheckBox, QFrame, QHBoxLayout, QLabel,
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QImageReader, QPainter, QPixmap
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel,
     QListWidget, QMenu, QMessageBox, QProgressBar, QPushButton, QSystemTrayIcon,
     QScrollArea, QVBoxLayout, QWidget)
 
 import updates
-from meadow import Meadow, NAMES, pose
+from meadow import Meadow, NAMES, pose, SHEET_IDS, SHEET_NAMES, choose, resolve
 from token_tracker import TokenTracker
 
 
-SHEET_IDS = ("chiikawa", "hachiware", "usagi")
-SHEET_NAMES = ("치이카와", "하치와레", "우사기")
 LENGTHS = (6, 8, 8, 4, 5, 8, 6, 6, 6)
 
 
-def frames(folder):
+def frames(folder, slots):
     source = json.loads(Path(__file__).with_name("frames.json").read_text())
     result = {}
     for i, poses in enumerate(source):
@@ -41,7 +39,7 @@ def frames(folder):
                         if color >= 0:
                             p.fillRect(n % 20, n // 20, 1, 1, QColor.fromRgb(color))
             result[i, j] = pix
-    for i, key in enumerate(SHEET_IDS):
+    for i, key in enumerate(slots):
         path = folder / key / "spritesheet.png"
         if not path.is_file():
             continue
@@ -178,9 +176,11 @@ class Dashboard(QWidget):
         self.skins.mkdir(parents=True, exist_ok=True)
         self.s = Meadow.load(self.file)
         self.shown_meals = self.s.meals
-        self.desktop = Desktop(self.s, frames(self.skins))
-        self.names = [SHEET_NAMES[i] if (i, "sheet") in self.desktop.sprites else name
-                      for i, name in enumerate(NAMES)]
+        self.available = [key for key in SHEET_IDS if
+                          QImageReader(str(self.skins / key / "spritesheet.png")).size() == QSize(1536, 2288)]
+        self.slots = resolve(self.s.characters, self.available)
+        self.desktop = Desktop(self.s, frames(self.skins, self.slots))
+        self.names = self.slot_names()
         heading = "먼작귀 일지" if self.names != list(NAMES) else "작은 숲 일지"
         self.tracker = TokenTracker()
         self.scans = queue.Queue()
@@ -216,6 +216,7 @@ class Dashboard(QWidget):
         roster.setObjectName("roster")
         row = QHBoxLayout(roster)
         self.portraits = []
+        self.captions = []
         for index, name in enumerate(self.names):
             col = QVBoxLayout()
             pic = QPushButton()
@@ -226,9 +227,18 @@ class Dashboard(QWidget):
             pic.clicked.connect(lambda checked=False, i=index: self.select(i))
             self.portraits.append(pic)
             col.addWidget(pic, alignment=Qt.AlignCenter)
-            col.addWidget(QLabel(name), alignment=Qt.AlignCenter)
+            self.captions.append(QLabel(name))
+            col.addWidget(self.captions[-1], alignment=Qt.AlignCenter)
             row.addLayout(col)
         layout.addWidget(roster)
+        self.switcher = QComboBox()
+        if self.available:
+            row = QHBoxLayout()
+            row.addWidget(QLabel("캐릭터 변경"))
+            row.addWidget(self.switcher, 1)
+            layout.addLayout(row)
+            self.switcher.activated.connect(self.choose_slot)
+            self.update_switcher()
         self.feeling = QLabel()
         self.stats = QLabel()
         layout.addWidget(self.feeling)
@@ -387,8 +397,39 @@ class Dashboard(QWidget):
         if self.isVisible():
             self.fit()
 
+    def slot_names(self):
+        return [SHEET_NAMES[SHEET_IDS.index(key)] if (i, "sheet") in self.desktop.sprites else NAMES[i]
+                for i, key in enumerate(self.slots)]
+
+    def update_switcher(self):
+        self.switcher.clear()
+        if not self.slots[self.selected]:
+            self.switcher.addItem(self.names[self.selected], "")
+        for key in self.available:
+            self.switcher.addItem(SHEET_NAMES[SHEET_IDS.index(key)], key)
+        self.switcher.setCurrentIndex(self.switcher.findData(self.slots[self.selected]))
+
+    def choose_slot(self, index):
+        key = self.switcher.itemData(index)
+        if key not in self.available or key == self.slots[self.selected]:
+            return
+        for before, after in zip(NAMES, self.names):
+            self.s.diary = [line.replace(before, after) for line in self.s.diary]
+        self.slots = choose(self.slots, self.selected, key)
+        self.s.characters = self.slots.copy()
+        self.desktop.sprites = frames(self.skins, self.slots)
+        self.names = self.slot_names()
+        for i, name in enumerate(self.names):
+            self.captions[i].setText(name)
+            self.portraits[i].setAccessibleName(name)
+        self.tray.setIcon(QIcon(self.desktop.sprites[0, 0]))
+        self.update_switcher()
+        self.desktop.update()
+        self.save()
+
     def select(self, i):
         self.selected = i
+        self.update_switcher()
         self.refresh()
 
     def tend(self, action):

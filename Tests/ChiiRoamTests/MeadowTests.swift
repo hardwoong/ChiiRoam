@@ -4,6 +4,12 @@ func equal<T: Equatable>(_ lhs: T, _ rhs: T, line: UInt = #line) {
 }
 @main struct MeadowChecks {
     static func main() throws {
+        let initial = Roster.resolve(nil, available: Roster.ids)
+        equal(initial, ["chiikawa", "hachiware", "usagi"])
+        let picks = Roster.choose(initial, index: 0, key: "rakko")
+        equal(Roster.resolve(picks, available: Roster.ids), ["rakko", "hachiware", "usagi"])
+        equal(Roster.choose(picks, index: 0, key: "usagi"), ["usagi", "hachiware", "rakko"])
+        equal(Roster.resolve(nil, available: ["rakko"]), ["rakko", "", ""])
         try testWork(); testTracking(); testCare()
         equal(Updates.compare("0.9.0", "v0.10.0"), "새 버전 v0.10.0이 있어요.")
         equal(Updates.compare("1.0.0", "v1.0.0"), "최신 버전이에요.")
@@ -14,6 +20,7 @@ func equal<T: Equatable>(_ lhs: T, _ rhs: T, line: UInt = #line) {
         if CommandLine.arguments.count == 2 {
             let file = URL(fileURLWithPath: CommandLine.arguments[1])
             var m = try JSONDecoder().decode(Meadow.self, from: Data(contentsOf: file))
+            equal(m.characters, ["rakko", "hachiware", "usagi"])
             equal(m.coins, 31)
             equal(m.belly, 60)
             equal(m.pets[1].love, m.care == nil ? 0 : 11)

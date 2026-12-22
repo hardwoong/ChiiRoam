@@ -8,3 +8,9 @@ windows/dist/
 windows/build/
 windows/*.spec
 /dist/
+
+# Personal sprite packs
+**/Sprites/
+**/spritesheet.png
+chiikawa-dots-pets*/
+chiikawa-dots-pets*.zip

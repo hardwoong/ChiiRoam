@@ -50,6 +50,15 @@ class Checks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Meadow.load(path)
 
+    def test_roster(self):
+        from meadow import choose, resolve, SHEET_IDS
+        slots = resolve([], SHEET_IDS)
+        self.assertEqual(slots, ["chiikawa", "hachiware", "usagi"])
+        slots = choose(slots, 0, "rakko")
+        self.assertEqual(resolve(slots, SHEET_IDS), ["rakko", "hachiware", "usagi"])
+        self.assertEqual(choose(slots, 0, "usagi"), ["usagi", "hachiware", "rakko"])
+        self.assertEqual(resolve([], ["rakko"]), ["rakko", "", ""])
+
     def test_jobs(self):
         s = Meadow()
         self.assertFalse(s.buy("invite"))

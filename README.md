@@ -143,14 +143,19 @@ macOS는 `~/Library/Application Support/ChiiRoam`, Windows는 `%LOCALAPPDATA%\Ch
 
 ### 개인 스프라이트 시트 사용
 
-**그림 폴더**를 열고 보유한 v2 시트 폴더를 다음 구조로 복사한 뒤 앱 메뉴에서 **종료**하고 다시 실행하세요. ZIP을 풀었을 때 나오는 상위 폴더 안에서 아래 세 폴더를 선택하면 됩니다.
+**그림 폴더**를 열고 보유한 v2 시트 폴더를 다음 구조로 복사한 뒤 앱 메뉴에서 **종료**하고 다시 실행하세요. ZIP을 풀었을 때 나오는 상위 폴더 안에서 원하는 캐릭터 폴더를 선택하세요. 예시는 다음과 같습니다.
 
 ```text
 Sprites/
   chiikawa/spritesheet.png
   hachiware/spritesheet.png
   usagi/spritesheet.png
+  rakko/spritesheet.png
 ```
+
+일지에서 **현재 친구 얼굴 → 캐릭터 변경 → 랏코**처럼 골라 주세요. 변경은 무료이고 잎과 애정도는 그대로 유지됩니다. 다른 자리에 있는 캐릭터를 고르면 두 자리의 모습이 바뀝니다. 친구 초대는 동시에 표시되는 자리 수를 최대 3개까지 늘립니다.
+
+지원 폴더는 `chiikawa`, `hachiware`, `usagi`, `rakko`, `momonga`, `shisa`, `kurimanju`, `furuhonya`, `anoko`, `dekatsuyo`, `siren`입니다. 기기 간에는 그림 폴더도 별도로 복사해 주세요. 원본 ZIP과 PNG는 Git이나 릴리스에 추가하지 마세요.
 
 각 시트는 1536×2288 투명 PNG로 한 칸이 192×208인 8열 11행 형식입니다. 해당 슬롯의 그림과 표시 이름만 바뀌고 기존 초대 상태와 돌봄 기록은 유지됩니다. 전용 수면 동작이 없어 대기 중 눈을 감은 프레임을 사용합니다. 그림은 개인 기기에서만 불러오며 앱 설치 파일에 포함되지 않습니다.
 

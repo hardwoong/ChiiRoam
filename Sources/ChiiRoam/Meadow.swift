@@ -29,7 +29,38 @@ struct Care: Codable {
     }
 }
 
+enum Roster {
+    static let ids = ["chiikawa", "hachiware", "usagi", "rakko", "momonga", "shisa",
+                      "kurimanju", "furuhonya", "anoko", "dekatsuyo", "siren"]
+    static let names = ["치이카와", "하치와레", "우사기", "랏코", "모몽가", "시사",
+                        "쿠리만주", "후루혼야", "아노코", "데카츠요", "세이렌"]
+
+    static func resolve(_ saved: [String]?, available: [String]) -> [String] {
+        var slots = ["", "", ""]
+        let order = ids.filter { available.contains($0) }
+        for (i, key) in (saved ?? []).prefix(3).enumerated() where order.contains(key) && !slots.contains(key) {
+            slots[i] = key
+        }
+        for i in slots.indices where slots[i].isEmpty && order.contains(ids[i]) && !slots.contains(ids[i]) {
+            slots[i] = ids[i]
+        }
+        for i in slots.indices where slots[i].isEmpty {
+            slots[i] = order.first { !slots.contains($0) } ?? ""
+        }
+        return slots
+    }
+
+    static func choose(_ slots: [String], index: Int, key: String) -> [String] {
+        var next = slots
+        if let other = next.firstIndex(of: key) { next.swapAt(index, other) }
+        else { next[index] = key }
+        return next
+    }
+}
+
 struct Meadow: Codable {
+    var characters: [String]?
+
     var care: [Care]?
     var pets: [Care] { care ?? Array(repeating: Care(), count: 3) }
     var allSleeping: Bool { pets.prefix(friends).allSatisfy { $0.sleeping } }

@@ -33,7 +33,7 @@ final class Desktop: NSView {
     var frames = (0..<3).map { id in (0..<4).map { Art.frame(id, $0) } }
     lazy var panel = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
 
-    func setup(folder: URL) {
+    func setup(folder: URL, slots: [String]) {
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
@@ -41,21 +41,29 @@ final class Desktop: NSView {
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         panel.level = .init(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
         panel.contentView = self
+        load(folder: folder, slots: slots)
+        resize()
+        panel.orderFrontRegardless()
+    }
+
+    func load(folder: URL, slots: [String]) {
         for i in 0..<3 {
-            let file = folder.appendingPathComponent(Sheet.folders[i]).appendingPathComponent("spritesheet.png")
-            if let sheet = Sheet(file) {
+            if let id = Sheet.folders.firstIndex(of: slots[i]),
+               let sheet = Sheet(folder.appendingPathComponent(slots[i]).appendingPathComponent("spritesheet.png")) {
                 sheets[i] = sheet
-                names[i] = Sheet.names[i]
+                names[i] = Sheet.names[id]
                 frames[i] = [sheet.rows[0][0], sheet.rows[1][0], sheet.rows[2][0], sheet.rows[0][2]]
                 continue
             }
+            sheets[i] = nil
+            names[i] = Meadow.names[i]
+            frames[i] = (0..<4).map { Art.frame(i, $0) }
             for j in 0..<4 {
                 let path = folder.appendingPathComponent("\(i)-\(j).png")
                 if let image = NSImage(contentsOf: path), image.isValid { frames[i][j] = image }
             }
         }
-        resize()
-        panel.orderFrontRegardless()
+        needsDisplay = true
     }
 
     func resize() {

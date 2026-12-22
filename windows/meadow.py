@@ -6,6 +6,33 @@ import json
 import math
 
 NAMES = ("새싹이", "밤톨이", "꽃송이")
+SHEET_IDS = ("chiikawa", "hachiware", "usagi", "rakko", "momonga", "shisa",
+             "kurimanju", "furuhonya", "anoko", "dekatsuyo", "siren")
+SHEET_NAMES = ("치이카와", "하치와레", "우사기", "랏코", "모몽가", "시사",
+               "쿠리만주", "후루혼야", "아노코", "데카츠요", "세이렌")
+
+
+def resolve(saved, available):
+    slots = ["", "", ""]
+    order = [key for key in SHEET_IDS if key in available]
+    for i, key in enumerate((saved or [])[:3]):
+        if key in order and key not in slots:
+            slots[i] = key
+    for i, key in enumerate(SHEET_IDS[:3]):
+        if not slots[i] and key in order and key not in slots:
+            slots[i] = key
+    for i, key in enumerate(slots):
+        if not key:
+            slots[i] = next((k for k in order if k not in slots), "")
+    return slots
+
+
+def choose(slots, index, key):
+    result = slots.copy()
+    if key in result:
+        result[result.index(key)] = result[index]
+    result[index] = key
+    return result
 
 
 @dataclass
@@ -45,6 +72,7 @@ class Care:
 
 @dataclass
 class Meadow:
+    characters: list[str] = field(default_factory=list)
     care: list[Care] = field(default_factory=lambda: [Care() for _ in NAMES])
 
     @property
@@ -177,6 +205,9 @@ class Meadow:
             return cls()
         raw = json.loads(path.read_text(encoding="utf8"))
         if isinstance(raw, dict):
+            keys = raw.setdefault("characters", [])
+            if not isinstance(keys, list) or len(keys) not in (0, 3) or not all(isinstance(key, str) for key in keys):
+                raise ValueError("Invalid character selection")
             raw.setdefault("care", [asdict(Care()) for _ in NAMES])
             if not isinstance(raw["care"], list) or len(raw["care"]) != 3:
                 raise ValueError("Invalid care list")

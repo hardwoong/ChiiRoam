@@ -28,6 +28,18 @@ import SwiftUI
 
     @Published var diary = false
     @Published var selected = 0
+    @Published var available = [String]()
+    @Published var slots = ["", "", ""]
+
+    func choose(_ key: String) {
+        guard available.contains(key), slots[selected] != key else { return }
+        let next = Roster.choose(slots, index: selected, key: key)
+        state.diary = state.diary.map(desktop.display)
+        desktop.load(folder: skins, slots: next)
+        slots = next
+        state.characters = next
+        sync()
+    }
 
     func tend(_ action: Meadow.Action) {
         guard state.tend(selected, action) else { return }
@@ -60,7 +72,9 @@ import SwiftUI
             canSave = false
         }
         shownMeals = state.eaten
-        desktop.setup(folder: skins)
+        available = Sheet.available(in: skins)
+        slots = Roster.resolve(state.characters, available: available)
+        desktop.setup(folder: skins, slots: slots)
         sync()
         TokenTracker.shared.onResult = { [weak self] scan in
             guard let self else { return }
@@ -171,6 +185,18 @@ struct Dashboard: View {
                     }.buttonStyle(.plain).disabled(i >= s.friends).opacity(i < s.friends ? 1 : 0.3)
                 }
             }.padding(6).background(.green.opacity(0.11), in: RoundedRectangle(cornerRadius: 16))
+            if !host.available.isEmpty {
+                Picker("캐릭터 변경", selection: Binding(
+                    get: { host.slots[host.selected] }, set: host.choose
+                )) {
+                    if host.slots[host.selected].isEmpty {
+                        Text(host.desktop.names[host.selected]).tag("")
+                    }
+                    ForEach(host.available, id: \.self) { key in
+                        Text(Roster.names[Roster.ids.firstIndex(of: key)!]).tag(key)
+                    }
+                }.pickerStyle(.menu)
+            }
             carePanel
             Divider()
             HStack {

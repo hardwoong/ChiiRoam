@@ -14,7 +14,7 @@ from pathlib import Path
 from meadow import Meadow
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp)/"state.json"
-    state = Meadow(coins=31)
+    state = Meadow(coins=31, characters=["rakko", "hachiware", "usagi"])
     state.care[1].love = 11
     state.save(path)
     for old in [False, True]:
@@ -25,6 +25,7 @@ with tempfile.TemporaryDirectory() as tmp:
             path.write_text(json.dumps(data), encoding="utf8")
         subprocess.run([".build/local/checks", str(path)], check=True)
         m = Meadow.load(path)
+        assert m.characters == state.characters
         assert m.care[0].love == 1 and m.care[0].nap == 600
         assert m.care[1].love == (0 if old else 11)
         assert (m.meals, m.fullness, m.coins) == (1, 80, 31)
