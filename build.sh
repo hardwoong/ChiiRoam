@@ -20,6 +20,8 @@ fi
 app=ChiiRoam.app
 mkdir -p "$app/Contents/MacOS"
 cp "$dir/ChiiRoam" "$app/Contents/MacOS/"
+mkdir -p "$app/Contents/Resources"
+cp assets/fonts/* assets/fit.json "$app/Contents/Resources/"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['VERSION', 'windows/**', '.github/workflows/windows.yml']
+    paths: ['VERSION', 'windows/**', 'assets/**', '.github/workflows/windows.yml']
 permissions:
   contents: read
 jobs:

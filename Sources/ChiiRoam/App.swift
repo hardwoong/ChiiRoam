@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 @main struct ChiiRoam: App {
     @NSApplicationDelegateAdaptor(Host.self) var host
@@ -26,19 +27,175 @@ import SwiftUI
         }
     }
 
-    @Published var diary = false
     @Published var selected = 0
+    @Published var page = "home"
+    @Published var hovered = ""
+    @Published var logPage = 0
+    @Published var cursor = 0
+    @Published var index = 0
+    var hour: Int?
+    private var cache = [String: NSImage]()
+
+    /// Characters that are both met and drawable.
+    var usable: [String] { available.filter(state.met.contains) }
+    func go(_ next: String) { page = next }
+    func setTheme(_ theme: String) {
+        state.theme = theme
+        page = "home"
+        sync()
+    }
+    func toggleRange() {
+        state.wide = !state.roamsWide
+        sync()
+    }
+    func feed() {
+        state.feed()
+        sync()
+    }
+    func buy(_ item: Meadow.Purchase) {
+        guard state.canBuy(item) else { return }
+        state.buy(item)
+        celebrate()
+    }
+    func dress(_ key: String) {
+        let bought = !state.owned.contains(key)
+        guard state.dress(selected, key) else { return }
+        if bought { celebrate() } else { sync() }
+    }
+    func toggleDesktop() {
+        visible.toggle()
+        if visible { desktop.panel.orderFrontRegardless() } else { desktop.panel.orderOut(nil) }
+    }
+    func welcome() {
+        guard state.welcome(available) != nil else { return }
+        use(Roster.resolve(slots.contains { !$0.isEmpty } ? slots : state.characters, available: usable))
+        celebrate()
+    }
+    func restart() {
+        let alert = NSAlert()
+        alert.messageText = "치이카와 한 명과 처음부터 시작할까요?"
+        alert.informativeText = "지금 기록은 백업 파일로 남겨 둡니다."
+        alert.addButton(withTitle: "취소")
+        alert.addButton(withTitle: "처음부터 시작")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertSecondButtonReturn { startOver() }
+    }
+    func startOver() {
+        sync()
+        let stamp = Date().formatted(.verbatim("\(year: .defaultDigits)\(month: .twoDigits)\(day: .twoDigits)-\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)\(second: .twoDigits)",
+                                               timeZone: .current, calendar: Calendar(identifier: .gregorian)))
+        do { try FileManager.default.copyItem(at: file, to: folder.appendingPathComponent("state-backup-\(stamp).json")) }
+        catch { return warning = "백업을 만들지 못해 그대로 두었어요." }
+        let theme = state.theme
+        if state.tracking { TokenTracker.shared.stopPolling() }
+        state = Meadow()
+        state.theme = theme
+        state.migrate()
+        (shownMeals, selected, page) = (0, 0, "home")
+        use(Roster.resolve(nil, available: usable))
+        celebrate()
+    }
+
+    // MARK: Pictures
+    func label(_ key: String) -> String {
+        let n = Roster.ids.firstIndex(of: key)!
+        return available.contains(key) || n > 2 ? Roster.names[n] : Meadow.names[n]
+    }
+    private func cached(_ key: String, _ make: () -> NSImage) -> NSImage {
+        if let image = cache[key] { return image }
+        let image = make()
+        cache[key] = image
+        return image
+    }
+    /// Neutral frame of a companion, or a built-in spirit when the pack is missing.
+    private func art(_ key: String) -> NSImage {
+        cached("art-"+key) {
+            if available.contains(key), let image = Sheet.neutral(skins.appendingPathComponent(key).appendingPathComponent("spritesheet.png")) { return image }
+            return Art.frame(Roster.ids.firstIndex(of: key)! % 3, 0)
+        }
+    }
+    func portrait(_ key: String, found: Bool) -> NSImage {
+        found ? art(key) : cached("shadow-"+key) { Retouch.silhouette(art(key), 0xcbb893) }
+    }
+    func pixelPortrait(_ key: String, found: Bool) -> NSImage {
+        cached("lcd-\(key)-\(found)") { Retouch.dots(art(key), silhouette: !found) }
+    }
+    private func pose(_ i: Int, _ asleep: Bool, _ still: Bool) -> (Int, NSImage) {
+        guard let sheet = desktop.sheets[i] else { return (asleep ? 3 : 0, desktop.frames[i][asleep ? 3 : 0]) }
+        let col = asleep ? 2 : still ? 0 : desktop.tick/3 % Sheet.lengths[0]
+        return (col, sheet.rows[0][col])
+    }
+    func face(_ i: Int, asleep: Bool, still: Bool = false) -> NSImage {
+        let (col, image) = pose(i, asleep, still), item = state.outfits[i]
+        guard !item.isEmpty else { return image }
+        return cached("face-\(slots[i])-\(i)-\(col)-\(item)") {
+            Wear.dressed(image, .init(item: item, key: desktop.sheets[i] == nil ? String(i) : slots[i], row: 0, col: col, tick: 2))
+        }
+    }
+    /// A costume on its own, for the closet.
+    func costume(_ key: String, lcd: Bool = false) -> NSImage {
+        cached("costume-\(key)-\(lcd)") { lcd ? Retouch.dots(Wear.hanger(key), silhouette: false) : Wear.hanger(key) }
+    }
+    func pixels(_ i: Int, asleep: Bool) -> NSImage {
+        let col = pose(i, asleep, false).0
+        return cached("pixels-\(slots[i])-\(i)-\(col)-\(state.outfits[i])") { Retouch.dots(face(i, asleep: asleep), silhouette: false) }
+    }
     @Published var available = [String]()
     @Published var slots = ["", "", ""]
 
+    @Published var importing = false
+
     func choose(_ key: String) {
-        guard available.contains(key), slots[selected] != key else { return }
-        let next = Roster.choose(slots, index: selected, key: key)
+        guard usable.contains(key), slots[selected] != key else { return }
         state.diary = state.diary.map(desktop.display)
+        use(Roster.choose(slots, index: selected, key: key))
+    }
+
+    func use(_ next: [String]) {
+        cache = [:]
         desktop.load(folder: skins, slots: next)
         slots = next
         state.characters = next
         sync()
+    }
+
+    func importPack() {
+        guard !importing else { return }
+        let panel = NSOpenPanel()
+        panel.message = "내려받은 캐릭터 팩 ZIP이나 압축이 풀린 폴더를 골라 주세요."
+        panel.prompt = "가져오기"
+        panel.allowedContentTypes = [.zip]
+        panel.canChooseDirectories = true
+        panel.directoryURL = .downloadsDirectory
+        NSApp.activate(ignoringOtherApps: true)
+        panel.begin { [weak self] response in
+            guard response == .OK, let source = panel.url else { return }
+            MainActor.assumeIsolated { self?.install(source) }
+        }
+    }
+
+    private func install(_ source: URL) {
+        importing = true
+        let skins = skins
+        Task {
+            let result = await Task.detached { Result { try Pack.install(from: source, into: skins) } }.value
+            importing = false
+            let alert = NSAlert()
+            switch result {
+            case .success:
+                available = Sheet.available(in: skins)
+                use(Roster.resolve(slots.contains { !$0.isEmpty } ? slots : state.characters, available: usable))
+                celebrate()
+                alert.messageText = "\(desktop.names[0])가 놀러 왔어요!"
+                alert.informativeText = "다른 동료는 발자국을 모아 찾아보세요."
+            case .failure(let error):
+                alert.alertStyle = .warning
+                alert.messageText = "캐릭터 팩을 가져오지 못했어요."
+                alert.informativeText = error.localizedDescription
+            }
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+        }
     }
 
     func tend(_ action: Meadow.Action) {
@@ -71,9 +228,11 @@ import SwiftUI
             warning = "저장 파일을 열지 못해 저장을 중단했어요."
             canSave = false
         }
+        state.migrate()
+        Fonts.load()
         shownMeals = state.eaten
         available = Sheet.available(in: skins)
-        slots = Roster.resolve(state.characters, available: available)
+        slots = Roster.resolve(state.characters, available: usable)
         desktop.setup(folder: skins, slots: slots)
         sync()
         TokenTracker.shared.onResult = { [weak self] scan in
@@ -92,14 +251,18 @@ import SwiftUI
 
     func step() {
         desktop.tick += 1
-        if visible { desktop.needsDisplay = true }
+        if visible { desktop.redraw() }
         guard desktop.tick % 10 == 0 else { return }
         let now = ProcessInfo.processInfo.systemUptime
         let jobs = state.jobs
         state.advance(seconds: now-last)
         desktop.pets = state.pets
+        desktop.hunt = state.huntLeft
         last = now
-        if jobs != state.jobs { celebrate() }
+        if jobs != state.jobs {
+            desktop.finishHunt()
+            celebrate()
+        }
         else if shownMeals != state.eaten || desktop.tick % 300 == 0 { sync() }
     }
 
@@ -110,9 +273,14 @@ import SwiftUI
             shownMeals = state.eaten
         }
         desktop.hungry = state.belly < 30
+        desktop.turn = state.jobs/4
+        desktop.wear = state.outfits
+        desktop.prize = state.prize
+        desktop.hunt = state.huntLeft
         desktop.pets = state.pets
         desktop.count = state.friends
         desktop.cottage = state.house
+        desktop.wide = state.roamsWide
         guard canSave else { return }
         do {
             try JSONEncoder().encode(state).write(to: file, options: .atomic)
@@ -121,7 +289,7 @@ import SwiftUI
     }
 
     func celebrate() {
-        desktop.cheer = desktop.tick + 17
+        desktop.cheer = desktop.tick + (desktop.foe?.won == nil ? 17 : 34)
         sync()
     }
 
@@ -131,137 +299,5 @@ import SwiftUI
         if enabled { TokenTracker.shared.startPolling() }
         else { TokenTracker.shared.stopPolling() }
         sync()
-    }
-}
-
-struct Dashboard: View {
-    @ObservedObject var host: Host
-    var s: Meadow { host.state }
-    var friend: Care { s.pets[host.selected] }
-
-    var carePanel: some View {
-        VStack(spacing: 7) {
-            HStack {
-                Text(friend.feeling(s.belly)).bold()
-                Spacer()
-                Label("애정 \(friend.love)", systemImage: "heart.fill").foregroundStyle(.pink)
-            }
-            HStack(spacing: 12) {
-                Gauge(value: friend.clean, in: 0...100) { Text("청결 \(Int(friend.clean))%") }.tint(.cyan)
-                Gauge(value: friend.energy, in: 0...100) { Text("기운 \(Int(friend.energy))%") }.tint(.mint)
-            }.font(.caption)
-            HStack {
-                Button("씻기기") { host.tend(.wash) }.disabled(friend.sleeping || friend.clean > 99)
-                Button("쓰다듬기") { host.tend(.pat) }.disabled(friend.sleeping)
-                Button(friend.sleeping ? "깨우기" : "재우기") { host.tend(.nap) }
-            }
-        }
-    }
-
-    var body: some View {
-        ViewThatFits(in: .vertical) {
-            content
-            ScrollView { content }.frame(height: 510)
-        }
-    }
-
-    var content: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Text(host.desktop.sheets.contains(where: { $0 != nil }) ? "먼작귀 일지" : "작은 숲 일지").font(.title2.bold())
-                Spacer()
-                Label("\(s.coins)잎", systemImage: "leaf.fill").foregroundStyle(.green).bold()
-            }
-            HStack(spacing: 18) {
-                ForEach(0..<3, id: \.self) { i in
-                    Button { host.selected = i } label: {
-                        VStack {
-                            Image(nsImage: host.desktop.frames[i][s.pets[i].sleeping ? 3 : 0])
-                                .interpolation(.high).resizable().scaledToFit().frame(width: 56, height: 60)
-                            Text(host.desktop.names[i]).font(.caption.bold())
-                        }.frame(maxWidth: .infinity).padding(.vertical, 4)
-                            .background(host.selected == i ? Color.green.opacity(0.2) : .clear,
-                                        in: RoundedRectangle(cornerRadius: 12))
-                    }.buttonStyle(.plain).disabled(i >= s.friends).opacity(i < s.friends ? 1 : 0.3)
-                }
-            }.padding(6).background(.green.opacity(0.11), in: RoundedRectangle(cornerRadius: 16))
-            if !host.available.isEmpty {
-                Picker("캐릭터 변경", selection: Binding(
-                    get: { host.slots[host.selected] }, set: host.choose
-                )) {
-                    if host.slots[host.selected].isEmpty {
-                        Text(host.desktop.names[host.selected]).tag("")
-                    }
-                    ForEach(host.available, id: \.self) { key in
-                        Text(Roster.names[Roster.ids.firstIndex(of: key)!]).tag(key)
-                    }
-                }.pickerStyle(.menu)
-            }
-            carePanel
-            Divider()
-            HStack {
-                Text("공동 포만감 \(Int(s.belly))%").bold()
-                Spacer()
-                Button(s.rice >= 1_000_000 ? "🍙 밥 주기" : "간식 주기") {
-                    host.state.feed()
-                    host.sync()
-                }.disabled(s.belly > 99 || s.allSleeping)
-            }
-            ProgressView(value: s.belly, total: 100).tint(.orange)
-            Text("🍙 \(s.rice / 1_000_000) / 5개 저장 · 다음 한 끼 \(s.rice == 5_000_000 ? 100 : (s.rice % 1_000_000)/10_000)%")
-                .font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Text(s.jobs % 4 == 3 ? "숲 토벌" : "풀 뽑기").bold()
-                Spacer()
-                Text("\(600-Int(s.progress))초 남음 · 완료 \(s.jobs)회").monospacedDigit()
-            }
-            ProgressView(value: s.progress, total: 600).tint(.green)
-            if s.friends < 3 {
-                Button("\(host.desktop.names[s.friends]) 초대 · \(5*s.friends)잎") {
-                    host.state.buy(.invite); host.celebrate()
-                }.disabled(s.coins < 5*s.friends)
-            }
-            if s.rank < 3 {
-                Button("풀 뽑기 \(3-s.rank)급 시험 · 일 \((s.rank+1)*3)회 + 10잎") {
-                    host.state.buy(.exam); host.celebrate()
-                }.disabled(s.jobs < (s.rank+1)*3 || s.coins < 10)
-            } else { Text("풀 뽑기 1급 · 매번 3잎 추가") }
-            if !s.house {
-                Button("오두막 짓기 · 25잎") { host.state.buy(.cottage); host.celebrate() }
-                    .disabled(s.coins < 25)
-            }
-            Divider()
-            DisclosureGroup("산책 기록", isExpanded: $host.diary) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(s.diary.enumerated()), id: \.offset) { Text(host.desktop.display($0.element)).font(.caption) }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                }.frame(height: 100)
-            }
-            Toggle("AI 토큰으로 자동 밥 주기", isOn: Binding(get: { s.tracking }, set: host.track))
-            Text("100만 토큰당 주먹밥 1개. 포만감이 80% 이하면 함께 먹어요.")
-                .font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Text(Updates.current.map { "v" + $0 } ?? "개발용").foregroundStyle(.secondary)
-                Spacer()
-                Button(host.checking ? "확인 중…" : "업데이트 확인", action: host.checkUpdates)
-                    .disabled(host.checking || Updates.current == nil)
-                Link("릴리스 목록", destination: Updates.releases)
-            }.font(.caption)
-            if !host.updateMessage.isEmpty {
-                Text(host.updateMessage).font(.caption).fixedSize(horizontal: false, vertical: true)
-            }
-            if !host.warning.isEmpty { Text(host.warning).foregroundStyle(.red) }
-            HStack {
-                Button(host.visible ? "숨기기" : "보이기") {
-                    host.visible.toggle()
-                    if host.visible { host.desktop.panel.orderFrontRegardless() }
-                    else { host.desktop.panel.orderOut(nil) }
-                }
-                Button("그림 폴더") { NSWorkspace.shared.open(host.skins) }
-                Spacer()
-                Button("종료") { NSApp.terminate(nil) }
-            }
-        }.padding(20).frame(width: 340)
     }
 }

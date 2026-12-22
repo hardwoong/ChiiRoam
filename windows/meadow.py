@@ -5,9 +5,15 @@ from pathlib import Path
 import json
 import math
 
+from hunt import LENGTH
+
 NAMES = ("새싹이", "밤톨이", "꽃송이")
 SHEET_IDS = ("chiikawa", "hachiware", "usagi", "rakko", "momonga", "shisa",
              "kurimanju", "furuhonya", "anoko", "dekatsuyo", "siren")
+# The running rows of these sheets show gliding, which looks wrong on the ground.
+GLIDERS = ("momonga",)
+# Their standing pictures keep the tail on the right even when they look right.
+TAILED = ("momonga", "siren", "anoko")
 SHEET_NAMES = ("치이카와", "하치와레", "우사기", "랏코", "모몽가", "시사",
                "쿠리만주", "후루혼야", "아노코", "데카츠요", "세이렌")
 
@@ -70,10 +76,114 @@ class Care:
         self.clean = max(0, self.clean-awake/240)
 
 
+THEMES = ("diary", "egg")
+PRIZE = 6
+
+
+class Costume:
+    """Dearer clothes earn more leaves at work and beat foes sooner."""
+    def __init__(self, key, name, cost, grass, hunt, haste):
+        self.key, self.name, self.cost, self.grass, self.hunt, self.haste = key, name, cost, grass, hunt, haste
+
+    @property
+    def perks(self):
+        return [f"풀 +{self.grass}잎"] + ([f"토벌 +{self.hunt}잎", f"{self.haste}초 빨리"] if self.hunt else [])
+
+
+COSTUMES = (Costume("sprout", "새싹 머리핀", 30, 1, 0, 0), Costume("acorn", "도토리 모자", 80, 1, 2, 8),
+            Costume("cape", "별밤 망토", 200, 2, 4, 16))
+
+
+def quest(found):
+    """Footprints, leaves and affection needed to meet the next companion."""
+    return 12*found, 25*found, 10*found
+
+
 @dataclass
 class Meadow:
     characters: list[str] = field(default_factory=list)
+    found: list[str] = field(default_factory=lambda: ["chiikawa"])
+    footprints: int = 0
+    theme: str = THEMES[0]
+    wide: bool = True
     care: list[Care] = field(default_factory=lambda: [Care() for _ in NAMES])
+    closet: list[str] = field(default_factory=list)
+    wear: list[str] = field(default_factory=lambda: [""]*3)
+
+    @property
+    def worn(self):
+        return [c for c in COSTUMES if c.key in self.wear[:self.friends]]
+
+    @property
+    def grass(self):
+        return 2 + self.rank + sum(c.grass for c in self.worn)
+
+    @property
+    def prize(self):
+        return PRIZE + sum(c.hunt for c in self.worn)
+
+    @property
+    def goal(self):
+        """Seconds this job takes. Well dressed friends beat the foe sooner."""
+        return 600 - sum(c.haste for c in self.worn) if self.jobs % 4 == 3 else 600
+
+    def can_dress(self, key):
+        return key in self.closet or self.coins >= next(c.cost for c in COSTUMES if c.key == key)
+
+    def dress(self, index, key):
+        """Buy and put on, put on, or take off. There is one of each, so it moves between friends."""
+        if not 0 <= index < self.friends or not self.can_dress(key):
+            return False
+        if key not in self.closet:
+            costume = next(c for c in COSTUMES if c.key == key)
+            self.coins -= costume.cost
+            self.closet.append(key)
+            self.log(f"{NAMES[index]} · {costume.name} 새로 장만!")
+        off = self.wear[index] == key
+        self.wear = ["" if worn == key else worn for worn in self.wear]
+        self.wear[index] = "" if off else key
+        return True
+
+    @property
+    def hunt_left(self):
+        """Seconds left in a forest hunt once the foe shows itself."""
+        return max(0, self.goal-self.progress) if self.jobs % 4 == 3 and self.progress >= 600-LENGTH else None
+
+    @property
+    def quest(self):
+        return quest(len(self.found))
+
+    @property
+    def bond(self):
+        return sum(c.love for c in self.care[:self.friends])
+
+    @property
+    def tidy(self):
+        """Well kept friends spot one more footprint after every job."""
+        return self.fullness >= 50 and all(c.clean >= 50 and c.energy >= 30 for c in self.care[:self.friends])
+
+    def target(self, available):
+        # Without a character pack only the three built-in spirits can appear.
+        return next((key for key in SHEET_IDS if key not in self.found and
+                     (key in available or (not available and len(self.found) < 3))), None)
+
+    def ready(self, available):
+        steps, coins, love = self.quest
+        return (self.target(available) is not None and self.footprints >= steps
+                and self.coins >= coins and self.bond >= love)
+
+    def welcome(self, available):
+        if not self.ready(available):
+            return None
+        key = self.target(available)
+        name = SHEET_NAMES[SHEET_IDS.index(key)] if available else NAMES[self.friends]
+        steps, coins, _ = self.quest
+        self.coins -= coins
+        self.footprints -= steps
+        self.found.append(key)
+        self.friends = min(3, len(self.found))
+        self.log(f"발자국을 따라가 {name}를 만났어요!")
+        return key
 
     @property
     def all_sleeping(self):
@@ -146,12 +256,13 @@ class Meadow:
         if self.tracking:
             self.feed(automatic=True)
         self.progress += min(seconds, 3600)
-        while self.progress >= 600:
-            self.progress -= 600
+        while self.progress >= self.goal:
+            self.progress -= self.goal
             self.jobs += 1
             bounty = self.jobs % 4 == 0
-            reward = (12 if bounty else 5) + self.rank
+            reward = self.prize if bounty else self.grass
             self.coins += reward
+            self.footprints += (2 if bounty else 1) + self.tidy
             text = "숲 토벌을 마쳤어요" if bounty else "풀을 한 바구니 뽑았어요"
             self.log(f"{text}  +{reward}잎")
 
@@ -172,7 +283,6 @@ class Meadow:
 
     def can_buy(self, item):
         return {
-            "invite": self.friends < 3 and self.coins >= self.friends*5,
             "exam": self.rank < 3 and self.jobs >= (self.rank+1)*3 and self.coins >= 10,
             "cottage": not self.house and self.coins >= 25,
         }[item]
@@ -180,14 +290,10 @@ class Meadow:
     def buy(self, item):
         if not self.can_buy(item):
             return False
-        if item == "invite":
-            self.coins -= 5*self.friends
-            self.log(f"{NAMES[self.friends]}의 첫 방문!")
-            self.friends += 1
-        elif item == "exam":
+        if item == "exam":
             self.coins -= 10
             self.rank += 1
-            self.log(f"풀 뽑기 {4-self.rank}급 합격! 일할 때마다 보상 1잎 추가")
+            self.log(f"풀 뽑기 {4-self.rank}급 합격! 풀을 뽑을 때마다 1잎 추가")
         else:
             self.coins -= 25
             self.house = True
@@ -208,6 +314,19 @@ class Meadow:
             keys = raw.setdefault("characters", [])
             if not isinstance(keys, list) or len(keys) not in (0, 3) or not all(isinstance(key, str) for key in keys):
                 raise ValueError("Invalid character selection")
+            if "found" not in raw:
+                # Saves from before the search keep everyone who was already on the desktop.
+                count = raw.get("friends", 1)
+                if type(count) is not int or not 1 <= count <= 3:
+                    raise ValueError("Invalid friends")
+                raw["found"] = list(dict.fromkeys(
+                    ["chiikawa"] + [k for k in (keys or SHEET_IDS)[:count] if k in SHEET_IDS]))
+                raw["friends"] = min(3, len(raw["found"]))
+            raw.setdefault("footprints", 0)
+            raw.setdefault("theme", THEMES[0])
+            raw.setdefault("wide", True)
+            raw.setdefault("closet", [])
+            raw.setdefault("wear", [""]*3)
             raw.setdefault("care", [asdict(Care()) for _ in NAMES])
             if not isinstance(raw["care"], list) or len(raw["care"]) != 3:
                 raise ValueError("Invalid care list")
@@ -219,7 +338,14 @@ class Meadow:
         if not isinstance(raw, dict) or raw.keys() != asdict(cls()).keys():
             raise ValueError("Unknown save format")
         s = cls(**raw)
-        if not (all(type(n) is int and 0 <= n < 2**63 for n in (s.jobs, s.coins, s.rank, s.friends, s.meals, s.riceTokens))
+        known = [c.key for c in COSTUMES]
+        if not (all(isinstance(v, list) and all(isinstance(k, str) for k in v) for v in (s.closet, s.wear)) and len(s.wear) == 3
+                and set(s.closet) <= set(known) and len(set(s.closet)) == len(s.closet) and set(s.wear) <= {"", *s.closet}
+                and all(s.wear.count(k) <= 1 for k in known)):
+            raise ValueError("Invalid closet")
+        if not (all(type(n) is int and 0 <= n < 2**63 for n in (s.jobs, s.coins, s.rank, s.friends, s.meals, s.riceTokens, s.footprints))
+                and isinstance(s.found, list) and s.found and all(k in SHEET_IDS for k in s.found)
+                and len(set(s.found)) == len(s.found) and s.friends == min(3, len(s.found)) and s.theme in THEMES and type(s.wide) is bool
                 and type(s.fullness) in (float, int) and 0 <= s.fullness <= 100 and s.riceTokens <= 5_000_000
                 and 1 <= s.friends <= 3 and s.rank <= 3
                 and type(s.progress) in (int, float) and 0 <= s.progress < 600
@@ -229,18 +355,3 @@ class Meadow:
                 and isinstance(s.diary, list) and all(isinstance(v, str) for v in s.diary)):
             raise ValueError("Invalid save data")
         return s
-
-
-def pose(i, tick, cheer, width, house, walk_tick=None):
-    t = tick / 10
-    elapsed = t if walk_tick is None else walk_tick / 10
-    cycle = (elapsed / (43, 53, 35)[i] + i*0.36) % 1
-    walking = cycle < 0.75 and tick >= cheer
-    asleep = cycle > 0.82 and tick >= cheer
-    left = 102 if house else 12
-    angle = min(1, cycle/0.75) * math.tau
-    x = left + max(0, width-left-85) * (0.5-0.48*math.cos(angle))
-    bob = abs(math.sin(t*8))*18 if tick < cheer else abs(math.sin(t*7))*4 if walking else 0
-    frame = 3 if asleep else 1+tick//3%2 if walking else 0
-    label = " zZ " if asleep else " ♪ " if tick < cheer and i == 0 else ""
-    return round(x), round(6+i*28+bob), frame, cycle > 0.375, label
