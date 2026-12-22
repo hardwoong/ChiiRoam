@@ -21,6 +21,15 @@ final class Desktop: NSView {
     var cheer = 0
     var mealUntil = 0
     var hungry = false
+    var sheets = [Sheet?](repeating: nil, count: 3)
+    var names = Meadow.names
+    func display(_ text: String) -> String {
+        var result = text
+        for i in names.indices {
+            result = result.replacingOccurrences(of: Meadow.names[i], with: names[i])
+        }
+        return result
+    }
     var frames = (0..<3).map { id in (0..<4).map { Art.frame(id, $0) } }
     lazy var panel = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
 
@@ -33,6 +42,13 @@ final class Desktop: NSView {
         panel.level = .init(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
         panel.contentView = self
         for i in 0..<3 {
+            let file = folder.appendingPathComponent(Sheet.folders[i]).appendingPathComponent("spritesheet.png")
+            if let sheet = Sheet(file) {
+                sheets[i] = sheet
+                names[i] = Sheet.names[i]
+                frames[i] = [sheet.rows[0][0], sheet.rows[1][0], sheet.rows[2][0], sheet.rows[0][2]]
+                continue
+            }
             for j in 0..<4 {
                 let path = folder.appendingPathComponent("\(i)-\(j).png")
                 if let image = NSImage(contentsOf: path), image.isValid { frames[i][j] = image }
@@ -75,9 +91,21 @@ final class Desktop: NSView {
             NSGraphicsContext.saveGraphicsState()
             let tr = NSAffineTransform()
             tr.translateX(by: x+36, yBy: y)
-            if cycle > 0.375 { tr.scaleX(by: -1, yBy: 1) }
+            if sheets[i] == nil && cycle > 0.375 { tr.scaleX(by: -1, yBy: 1) }
             tr.concat()
-            frames[i][pose].draw(in: NSRect(x: -36, y: 0, width: 72, height: 72))
+            if let sheet = sheets[i] {
+                let row: Int
+                if reacting { row = marks[i] == "♥" ? 3 : 4 }
+                else if eating { row = 7 }
+                else if tick < cheer && !sleeping { row = 4 }
+                else if walking { row = cycle > 0.375 ? 2 : 1 }
+                else { row = 0 }
+                let sprite = sleeping ? frames[i][3] : sheet.frame(row: row, tick: tick)
+                NSGraphicsContext.current?.imageInterpolation = .high
+                sprite.draw(in: NSRect(x: -42, y: 0, width: 84, height: 91))
+            } else {
+                frames[i][pose].draw(in: NSRect(x: -36, y: 0, width: 72, height: 72))
+            }
             NSGraphicsContext.restoreGraphicsState()
             if reacting {
                 let rise = Double(24 - effectUntil[i] + tick) * 0.65

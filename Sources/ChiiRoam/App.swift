@@ -154,7 +154,7 @@ struct Dashboard: View {
     var content: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text("작은 숲 일지").font(.title2.bold())
+                Text(host.desktop.sheets.contains(where: { $0 != nil }) ? "먼작귀 일지" : "작은 숲 일지").font(.title2.bold())
                 Spacer()
                 Label("\(s.coins)잎", systemImage: "leaf.fill").foregroundStyle(.green).bold()
             }
@@ -163,8 +163,8 @@ struct Dashboard: View {
                     Button { host.selected = i } label: {
                         VStack {
                             Image(nsImage: host.desktop.frames[i][s.pets[i].sleeping ? 3 : 0])
-                                .interpolation(.none).resizable().frame(width: 56, height: 56)
-                            Text(Meadow.names[i]).font(.caption.bold())
+                                .interpolation(.high).resizable().scaledToFit().frame(width: 56, height: 60)
+                            Text(host.desktop.names[i]).font(.caption.bold())
                         }.frame(maxWidth: .infinity).padding(.vertical, 4)
                             .background(host.selected == i ? Color.green.opacity(0.2) : .clear,
                                         in: RoundedRectangle(cornerRadius: 12))
@@ -191,7 +191,7 @@ struct Dashboard: View {
             }
             ProgressView(value: s.progress, total: 600).tint(.green)
             if s.friends < 3 {
-                Button("\(Meadow.names[s.friends]) 초대 · \(5*s.friends)잎") {
+                Button("\(host.desktop.names[s.friends]) 초대 · \(5*s.friends)잎") {
                     host.state.buy(.invite); host.celebrate()
                 }.disabled(s.coins < 5*s.friends)
             }
@@ -208,7 +208,7 @@ struct Dashboard: View {
             DisclosureGroup("산책 기록", isExpanded: $host.diary) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(s.diary.enumerated()), id: \.offset) { Text($0.element).font(.caption) }
+                        ForEach(Array(s.diary.enumerated()), id: \.offset) { Text(host.desktop.display($0.element)).font(.caption) }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }.frame(height: 100)
             }

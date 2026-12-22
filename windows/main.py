@@ -21,6 +21,11 @@ from meadow import Meadow, NAMES, pose
 from token_tracker import TokenTracker
 
 
+SHEET_IDS = ("chiikawa", "hachiware", "usagi")
+SHEET_NAMES = ("치이카와", "하치와레", "우사기")
+LENGTHS = (6, 8, 8, 4, 5, 8, 6, 6, 6)
+
+
 def frames(folder):
     source = json.loads(Path(__file__).with_name("frames.json").read_text())
     result = {}
@@ -36,6 +41,16 @@ def frames(folder):
                         if color >= 0:
                             p.fillRect(n % 20, n // 20, 1, 1, QColor.fromRgb(color))
             result[i, j] = pix
+    for i, key in enumerate(SHEET_IDS):
+        path = folder / key / "spritesheet.png"
+        if not path.is_file():
+            continue
+        sheet = QPixmap(str(path))
+        if sheet.size() != QSize(1536, 2288):
+            continue
+        result[i, "sheet"] = sheet
+        for j, (row, col) in enumerate(((0, 0), (1, 0), (2, 0), (0, 2))):
+            result[i, j] = sheet.copy(col*192, row*208, 192, 208)
     return result
 
 
@@ -102,8 +117,24 @@ class Desktop(QWidget):
                 bottom = self.height()-y
                 p.save()
                 p.translate(x+36, bottom)
-                p.scale(-1 if flip else 1, 1)
-                p.drawPixmap(-36, -72, 72, 72, self.sprites[i, frame])
+                sheet = self.sprites.get((i, "sheet"))
+                if sheet is None:
+                    p.scale(-1 if flip else 1, 1)
+                    p.drawPixmap(-36, -72, 72, 72, self.sprites[i, frame])
+                else:
+                    if reacting:
+                        row = 3 if self.marks[i] == "♥" else 4
+                    elif eating:
+                        row = 7
+                    elif self.tick < self.cheer and frame != 3:
+                        row = 4
+                    elif frame in (1, 2):
+                        row = 2 if flip else 1
+                    else:
+                        row = 0
+                    col = 2 if frame == 3 else (self.tick // (2 if row == 0 else 1)) % LENGTHS[row]
+                    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+                    p.drawPixmap(-42, -91, 84, 91, sheet, 192*col, 208*row, 192, 208)
                 p.restore()
                 if reacting:
                     font = QFont("Segoe UI Emoji")
@@ -148,6 +179,9 @@ class Dashboard(QWidget):
         self.s = Meadow.load(self.file)
         self.shown_meals = self.s.meals
         self.desktop = Desktop(self.s, frames(self.skins))
+        self.names = [SHEET_NAMES[i] if (i, "sheet") in self.desktop.sprites else name
+                      for i, name in enumerate(NAMES)]
+        heading = "먼작귀 일지" if self.names != list(NAMES) else "작은 숲 일지"
         self.tracker = TokenTracker()
         self.scans = queue.Queue()
         self.busy = False
@@ -170,7 +204,7 @@ class Dashboard(QWidget):
         layout.setContentsMargins(20, 16, 20, 16)
         layout.setSpacing(10)
         head = QHBoxLayout()
-        title = QLabel("작은 숲 일지")
+        title = QLabel(heading)
         title.setObjectName("title")
         self.balance = QLabel()
         self.balance.setObjectName("balance")
@@ -182,7 +216,7 @@ class Dashboard(QWidget):
         roster.setObjectName("roster")
         row = QHBoxLayout(roster)
         self.portraits = []
-        for index, name in enumerate(NAMES):
+        for index, name in enumerate(self.names):
             col = QVBoxLayout()
             pic = QPushButton()
             pic.setCheckable(True)
@@ -282,7 +316,7 @@ class Dashboard(QWidget):
         layout.addLayout(actions)
         self.tray = QSystemTrayIcon(QIcon(self.desktop.sprites[0, 0]), self)
         self.menu = QMenu(self)
-        self.menu.addAction("작은 숲 일지", self.open_panel)
+        self.menu.addAction(heading, self.open_panel)
         self.menu.addAction("숨기기 / 보이기", self.toggle_desktop)
         self.menu.addAction("종료", QApplication.instance().quit)
         self.tray.setContextMenu(self.menu)
@@ -335,7 +369,7 @@ class Dashboard(QWidget):
         invite = self.buttons["invite"]
         invite.setVisible(s.friends < 3)
         if s.friends < 3:
-            invite.setText(f"{NAMES[s.friends]} 초대 · {5*s.friends}잎")
+            invite.setText(f"{self.names[s.friends]} 초대 · {5*s.friends}잎")
         self.buttons["exam"].setText(f"풀 뽑기 {3-s.rank}급 시험 · 일 {(s.rank+1)*3}회 + 10잎"
                                      if s.rank < 3 else "풀 뽑기 1급 · 매번 3잎 추가")
         self.buttons["cottage"].setText("오두막 짓기 · 25잎")
@@ -343,7 +377,10 @@ class Dashboard(QWidget):
         for item, button in self.buttons.items():
             button.setEnabled(s.can_buy(item))
         self.history.clear()
-        self.history.addItems(s.diary)
+        for line in s.diary:
+            for before, after in zip(NAMES, self.names):
+                line = line.replace(before, after)
+            self.history.addItem(line)
         self.warning.setText(self.save_error or self.scan_error)
         self.warning.setVisible(bool(self.warning.text()))
         self.update_progress()
@@ -470,7 +507,14 @@ class Dashboard(QWidget):
 
 def smoke_test(app):
     with tempfile.TemporaryDirectory() as tmp:
+        # Synthetic fixture, never include local artwork in a build.
+        fixture = Path(tmp) / "Sprites" / SHEET_IDS[0]
+        fixture.mkdir(parents=True)
+        sheet = QPixmap(1536, 2288)
+        sheet.fill(Qt.green)
+        assert sheet.save(str(fixture / "spritesheet.png"))
         panel = Dashboard(Path(tmp), smoke=True)
+        assert panel.names == [SHEET_NAMES[0], NAMES[1], NAMES[2]]
         panel.open_panel()
         app.processEvents()
         panel.feed_button.click()
